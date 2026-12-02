@@ -65,15 +65,49 @@ FOMC = """2016-01-27 2016-03-16 2016-04-27 2016-06-15 2016-07-27 2016-09-21 2016
 
 # ---------------------------------------------------------------- data
 
+UA = {"User-Agent": "Mozilla/5.0 (fintech535 thesis tracker; github.com/felipejpenagos/fintech535)"}
+BACKUP = {   # public mirrors for the two series the thesis cannot run without
+    "VIXCLS": ("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "DATE", "CLOSE"),
+    "SP500": ("https://stooq.com/q/d/l/?s=^spx&i=d", "Date", "Close"),
+}
+
+
+def get(url, tries=4, timeout=90):
+    import time
+    last = None
+    for k in range(tries):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout).read().decode()
+        except Exception as e:                               # FRED throttles cloud runners now and then
+            last = e
+            print(f"  retry {k + 1}/{tries} {url.split('?')[0][-40:]}: {type(e).__name__}", file=sys.stderr)
+            time.sleep(5 * (k + 1))
+    raise last
+
+
 def fetch(sid):
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={START}"
-    req = urllib.request.Request(url, headers={"User-Agent": "fintech535-thesis-tracker"})
-    raw = urllib.request.urlopen(req, timeout=60).read().decode()
-    df = pd.read_csv(io.StringIO(raw))
-    df.columns = ["date", sid]
+    try:
+        raw = get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={START}")
+        df = pd.read_csv(io.StringIO(raw))
+        df.columns = ["date", sid]
+        src = "FRED"
+    except Exception:
+        if sid not in BACKUP:
+            raise
+        url, dcol, vcol = BACKUP[sid]
+        df = pd.read_csv(io.StringIO(get(url)))[[dcol, vcol]]
+        df.columns = ["date", sid]
+        src = url.split("/")[2]
     df["date"] = pd.to_datetime(df["date"])
     df[sid] = pd.to_numeric(df[sid], errors="coerce")      # FRED marks gaps with "."
-    return df.set_index("date")[sid]
+    s = df.set_index("date")[sid]
+    s = s[s.index >= START]
+    print(f"  {sid}: {s.notna().sum()} days from {src}, last {s.dropna().index[-1].date()}", file=sys.stderr)
+    SOURCES[sid] = src
+    return s
+
+
+SOURCES = {}
 
 
 def load(fetcher=fetch):
@@ -244,6 +278,7 @@ def build(d):
                 wrong_if=wrong, charts=charts,
                 params=dict(window=N, dep_window=DEP_WIN, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
                             iv_haircut=IV_HAIRCUT, cost_per_straddle=COST, start=START),
+                sources=dict(SOURCES),
                 margin_per_straddle=round(float(0.2 * last["SP500"] * SPY_PER_SPX * 100 * 1.0), 0))
 
 
