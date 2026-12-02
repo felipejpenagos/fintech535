@@ -111,7 +111,7 @@ SOURCES = {}
 
 
 def load(fetcher=fetch):
-    raw = pd.concat([fetcher(s) for s in SERIES], axis=1).sort_index()
+    raw = pd.concat([fetcher(s) for s in SERIES], axis=1, sort=True)
     days = raw["SP500"].dropna().index                       # S&P trading calendar
     return raw.reindex(raw.index.union(days)).ffill(limit=3).reindex(days)
 
@@ -128,15 +128,19 @@ def dependence(d, win=DEP_WIN):
         "ig": d["BAMLC0A0CM"].diff(), "hy": d["BAMLH0A0HYM2"].diff(),
         "usd": np.log(d["DTWEXBGS"]).diff(), "oil": np.log(d["DCOILWTICO"].where(d["DCOILWTICO"] > 0)).diff(),
     })
-    k = x.shape[1]
     out = pd.Series(np.nan, index=x.index)
     vals = x.values
     for i in range(win, len(x)):
         w = vals[i - win + 1:i + 1]
-        w = w[~np.isnan(w).any(axis=1)]
+        cols = [j for j in range(w.shape[1]) if np.isfinite(w[:, j]).sum() >= win - 3]   # spreads start in 2023
+        if len(cols) < 4:
+            continue
+        w = w[:, cols]
+        w = w[np.isfinite(w).all(axis=1)]
         if len(w) < win - 3:
             continue
         c = np.corrcoef(w, rowvar=False)
+        k = len(cols)
         out.iloc[i] = (np.abs(c).sum() - k) / (k * (k - 1))
     return out
 
@@ -172,10 +176,10 @@ def switch(d, ev):
     return on
 
 
-def straddle_pnl(d):
+def straddle_pnl(d, haircut=IV_HAIRCUT):
     """Per-straddle P&L, entered at each close, held 21 days, delta-hedged daily."""
     S = d["SP500"] * SPY_PER_SPX
-    iv = (d["VIXCLS"] - IV_HAIRCUT).clip(lower=5) / 100
+    iv = (d["VIXCLS"] - haircut).clip(lower=5) / 100
     rv = d["rv_fwd"] / 100
     T = N / 252
     vega = 2 * S * math.sqrt(T) * 0.3989 * 100                # $ per 1.00 vol, 100 shares, 2 legs
@@ -213,6 +217,21 @@ def build(d):
     last_full = d.index[known][-1].to_period("M")
     ladder_all, ladder_sw = ladder_all[ladder_all.index < last_full], ladder_sw[ladder_sw.index < last_full]
 
+    d["dep_pct"] = d["dep"].rolling(252, min_periods=120).apply(lambda w: (w[:-1] <= w[-1]).mean() if len(w) > 1 else np.nan, raw=True)
+    hi_dep = d["dep_pct"] > 0.8
+
+    def ladder(n, take):
+        m = (n.where(take, 0.0).where(n.notna()) / N).groupby(d.index.to_period("M")).sum(min_count=1)
+        return m[m.index < last_full]
+
+    variants = {
+        "always": ladder(net, pd.Series(True, index=d.index)),
+        "fed_switch": ladder(net, d["on"]),
+        "dep_regime": ladder(net, ~hi_dep),
+        "both": ladder(net, d["on"] & ~hi_dep),
+    }
+    haircut = {str(h): perf(ladder(straddle_pnl(d, h)[1], pd.Series(True, index=d.index))) for h in (0.0, 1.0, 2.0, 3.0)}
+
     # evidence
     post = pd.Series(False, index=d.index)
     jump = []
@@ -234,6 +253,9 @@ def build(d):
         dep_jump_surprise=round(float(np.mean([j for s, j in jump if s])), 4) if any(s for s, _ in jump) else None,
         dep_jump_quiet_fomc=round(float(np.mean([j for s, j in jump if not s])), 4),
         dep_jump_any_day=round(float(rnd.mean()), 4),
+        vrp_high_dep=round(float(d.loc[k & hi_dep, "vrp"].mean()), 2),
+        vrp_low_dep=round(float(d.loc[k & (d["dep_pct"] <= 0.8), "vrp"].mean()), 2),
+        days_high_dep=int((k & hi_dep).sum()),
         n_fomc=len(ev), n_surprise=sum(e["surprise"] for e in ev),
         off_days=int((~d["on"]).sum()), days=int(len(d)),
     )
@@ -273,8 +295,8 @@ def build(d):
                   rv_fwd=f(ch["rv_fwd"]), vrp=f(ch["vrp"]), dep=f(ch["dep"]), on=[bool(x) for x in ch["on"]],
                   fomc=[dict(date=e["date"], move_bp=e["move_bp"], surprise=e["surprise"]) for e in ev if e["date"] >= "2022-01-01"],
                   months=[str(p) for p in ladder_sw.index],
-                  cum_all=f(ladder_all.cumsum()), cum_switch=f(ladder_sw.cumsum()))
-    return dict(now=now, evidence=evidence, perf=dict(always=perf(ladder_all), with_switch=perf(ladder_sw)),
+                  cum={k_: f(v.cumsum()) for k_, v in variants.items()}, dep_pct=f(ch["dep_pct"]))
+    return dict(now=now, evidence=evidence, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
                 wrong_if=wrong, charts=charts,
                 params=dict(window=N, dep_window=DEP_WIN, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
                             iv_haircut=IV_HAIRCUT, cost_per_straddle=COST, start=START),
@@ -286,7 +308,7 @@ def main(fetcher=fetch):
     d = load(fetcher)
     res = build(d)
     OUT.write_text(json.dumps(res, separators=(",", ":")))
-    print(json.dumps(dict(now=res["now"], evidence=res["evidence"], perf=res["perf"],
+    print(json.dumps(dict(now=res["now"], evidence=res["evidence"], perf=res["perf"], haircut=res["haircut"],
                           wrong_if=[(w["rule"][:40], w["value"], w["tripped"]) for w in res["wrong_if"]]), indent=1))
 
 
