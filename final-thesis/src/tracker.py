@@ -1,0 +1,259 @@
+"""
+tracker.py -- nightly tracker for the thesis "SPX options overprice index variance,
+except right after Fed surprises, when cross-asset correlation jumps."
+
+    python3 final-thesis/src/tracker.py            # fetches FRED, writes final-thesis/tracker.json
+
+Data (all public, FRED, daily):
+    VIXCLS        30-day implied vol of the S&P 500 (CBOE VIX)
+    SP500         S&P 500 index level
+    DGS2, DGS10   2- and 10-year Treasury yields
+    BAMLC0A0CM    investment-grade corporate spread
+    BAMLH0A0HYM2  high-yield corporate spread
+    DTWEXBGS      broad trade-weighted dollar
+    DCOILWTICO    WTI crude oil
+
+What it computes (one row per S&P trading day):
+    rv_trail   realized vol over the last 21 days       sqrt(252/21 * sum r^2), in vol points
+    rv_fwd     realized vol over the NEXT 21 days       (known only 21 days later)
+    vrp        VIX - rv_fwd: the premium a seller actually earned
+    dep        cross-asset dependence: 20-day average |correlation| of daily changes in
+               2y, 10y, IG, HY, log dollar, log oil (the independent study's panel, VIX left
+               out so the switch does not reuse the thing it is timing)
+    surprise   Fed decision days where the 2-year yield moved >= 10 bp close to close
+    switch     OFF after a surprise until dep falls back to its pre-meeting level
+               (at least 5, at most 20 trading days); ON otherwise
+    pnl        delta-hedged short 21-day ATM SPY straddle, one per day (a 21-rung ladder):
+               P&L ~ vega * (iv^2 - rv^2) / (2 iv), iv = VIX - haircut, net of costs
+"""
+import io
+import json
+import math
+import sys
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parent / "tracker.json"
+START = "2016-01-01"
+SERIES = ["VIXCLS", "SP500", "DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2", "DTWEXBGS", "DCOILWTICO"]
+
+N = 21                 # option life and realized-vol window (trading days)
+DEP_WIN = 20           # correlation window
+SURPRISE_BP = 10       # |change in 2y yield| on decision day that counts as a surprise
+OFF_MIN, OFF_MAX = 5, 20
+IV_HAIRCUT = 2.0       # VIX sits ~1-3 vol points above 30-day ATM implied vol (it includes OTM puts)
+COST = 15.0            # $ per straddle per month: entry half-spread on 2 legs + daily hedge trades
+SPY_PER_SPX = 0.1      # SPY ~ S&P 500 / 10
+
+# FOMC decision days (second day of each meeting), federalreserve.gov calendar
+FOMC = """2016-01-27 2016-03-16 2016-04-27 2016-06-15 2016-07-27 2016-09-21 2016-11-02 2016-12-14
+2017-02-01 2017-03-15 2017-05-03 2017-06-14 2017-07-26 2017-09-20 2017-11-01 2017-12-13
+2018-01-31 2018-03-21 2018-05-02 2018-06-13 2018-08-01 2018-09-26 2018-11-08 2018-12-19
+2019-01-30 2019-03-20 2019-05-01 2019-06-19 2019-07-31 2019-09-18 2019-10-30 2019-12-11
+2020-01-29 2020-03-03 2020-03-15 2020-04-29 2020-06-10 2020-07-29 2020-09-16 2020-11-05 2020-12-16
+2021-01-27 2021-03-17 2021-04-28 2021-06-16 2021-07-28 2021-09-22 2021-11-03 2021-12-15
+2022-01-26 2022-03-16 2022-05-04 2022-06-15 2022-07-27 2022-09-21 2022-11-02 2022-12-14
+2023-02-01 2023-03-22 2023-05-03 2023-06-14 2023-07-26 2023-09-20 2023-11-01 2023-12-13
+2024-01-31 2024-03-20 2024-05-01 2024-06-12 2024-07-31 2024-09-18 2024-11-07 2024-12-18
+2025-01-29 2025-03-19 2025-05-07 2025-06-18 2025-07-30 2025-09-17 2025-10-29 2025-12-10
+2026-01-28 2026-03-18 2026-04-29 2026-06-17 2026-07-29 2026-09-16 2026-10-28 2026-12-09""".split()
+
+
+# ---------------------------------------------------------------- data
+
+def fetch(sid):
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={START}"
+    req = urllib.request.Request(url, headers={"User-Agent": "fintech535-thesis-tracker"})
+    raw = urllib.request.urlopen(req, timeout=60).read().decode()
+    df = pd.read_csv(io.StringIO(raw))
+    df.columns = ["date", sid]
+    df["date"] = pd.to_datetime(df["date"])
+    df[sid] = pd.to_numeric(df[sid], errors="coerce")      # FRED marks gaps with "."
+    return df.set_index("date")[sid]
+
+
+def load(fetcher=fetch):
+    raw = pd.concat([fetcher(s) for s in SERIES], axis=1).sort_index()
+    days = raw["SP500"].dropna().index                       # S&P trading calendar
+    return raw.reindex(raw.index.union(days)).ffill(limit=3).reindex(days)
+
+
+# ---------------------------------------------------------------- calculations
+
+def realized(r, n=N):
+    return np.sqrt(252 / n * (r ** 2).rolling(n).sum()) * 100
+
+
+def dependence(d, win=DEP_WIN):
+    x = pd.DataFrame({
+        "2y": d["DGS2"].diff(), "10y": d["DGS10"].diff(),
+        "ig": d["BAMLC0A0CM"].diff(), "hy": d["BAMLH0A0HYM2"].diff(),
+        "usd": np.log(d["DTWEXBGS"]).diff(), "oil": np.log(d["DCOILWTICO"].where(d["DCOILWTICO"] > 0)).diff(),
+    })
+    k = x.shape[1]
+    out = pd.Series(np.nan, index=x.index)
+    vals = x.values
+    for i in range(win, len(x)):
+        w = vals[i - win + 1:i + 1]
+        w = w[~np.isnan(w).any(axis=1)]
+        if len(w) < win - 3:
+            continue
+        c = np.corrcoef(w, rowvar=False)
+        out.iloc[i] = (np.abs(c).sum() - k) / (k * (k - 1))
+    return out
+
+
+def fed_events(d):
+    days = d.index
+    ev = []
+    for s in FOMC:
+        t = pd.Timestamp(s)
+        if t not in days or days.get_loc(t) == 0:
+            continue
+        i = days.get_loc(t)
+        move = (d["DGS2"].iloc[i] - d["DGS2"].iloc[i - 1]) * 100
+        ev.append(dict(date=s, i=i, move_bp=None if np.isnan(move) else round(float(move), 1),
+                       surprise=bool(not np.isnan(move) and abs(move) >= SURPRISE_BP)))
+    return ev
+
+
+def switch(d, ev):
+    on = pd.Series(True, index=d.index)
+    dep = d["dep"].values
+    for e in ev:
+        if not e["surprise"]:
+            continue
+        i, pre = e["i"], dep[e["i"] - 1]
+        for k in range(1, OFF_MAX + 1):
+            j = i + k
+            if j >= len(on):
+                break
+            if k > OFF_MIN and not np.isnan(pre) and not np.isnan(dep[j - 1]) and dep[j - 1] <= pre:
+                break
+            on.iloc[j] = False
+    return on
+
+
+def straddle_pnl(d):
+    """Per-straddle P&L, entered at each close, held 21 days, delta-hedged daily."""
+    S = d["SP500"] * SPY_PER_SPX
+    iv = (d["VIXCLS"] - IV_HAIRCUT).clip(lower=5) / 100
+    rv = d["rv_fwd"] / 100
+    T = N / 252
+    vega = 2 * S * math.sqrt(T) * 0.3989 * 100                # $ per 1.00 vol, 100 shares, 2 legs
+    gross = vega * (iv ** 2 - rv ** 2) / (2 * iv)
+    return gross, gross - COST
+
+
+def perf(monthly):
+    m = monthly.dropna()
+    if len(m) < 6:
+        return {}
+    eq = m.cumsum()
+    return dict(months=int(len(m)), mean=round(float(m.mean()), 1), stdev=round(float(m.std()), 1),
+                sharpe=round(float(m.mean() / m.std() * math.sqrt(12)), 2) if m.std() > 0 else None,
+                hit=round(float((m > 0).mean()), 3), worst=round(float(m.min()), 1),
+                max_dd=round(float((eq - eq.cummax()).min()), 1), total=round(float(m.sum()), 1))
+
+
+def build(d):
+    r = np.log(d["SP500"]).diff()
+    d["rv_trail"] = realized(r)
+    d["rv_fwd"] = realized(r).shift(-N)
+    d["vrp"] = d["VIXCLS"] - d["rv_fwd"]
+    d["vrp_trail"] = d["VIXCLS"] - d["rv_trail"]
+    d["dep"] = dependence(d)
+    ev = fed_events(d)
+    d["on"] = switch(d, ev)
+    gross, net = straddle_pnl(d)
+    d["net"] = net
+
+    # ladder: one straddle per day, 1/21 size, so ~1 straddle open at a time
+    ladder_all = (net / N).groupby(d.index.to_period("M")).sum(min_count=1)
+    ladder_sw = (net.where(d["on"], 0.0).where(net.notna()) / N).groupby(d.index.to_period("M")).sum(min_count=1)
+    known = d["rv_fwd"].notna()
+    last_full = d.index[known][-1].to_period("M")
+    ladder_all, ladder_sw = ladder_all[ladder_all.index < last_full], ladder_sw[ladder_sw.index < last_full]
+
+    # evidence
+    post = pd.Series(False, index=d.index)
+    jump = []
+    for e in ev:
+        i = e["i"]
+        if e["surprise"]:
+            post.iloc[i + 1:i + 11] = True
+        if i + 5 < len(d) and not np.isnan(d["dep"].iloc[i - 1]) and not np.isnan(d["dep"].iloc[i + 5]):
+            jump.append((e["surprise"], d["dep"].iloc[i + 5] - d["dep"].iloc[i - 1]))
+    k = known
+    rnd = d["dep"].shift(-5) - d["dep"].shift(1)
+    evidence = dict(
+        vrp_mean=round(float(d.loc[k, "vrp"].mean()), 2),
+        vrp_median=round(float(d.loc[k, "vrp"].median()), 2),
+        vrp_positive=round(float((d.loc[k, "vrp"] > 0).mean()), 3),
+        vrp_post_surprise=round(float(d.loc[k & post, "vrp"].mean()), 2),
+        vrp_other=round(float(d.loc[k & ~post, "vrp"].mean()), 2),
+        days_post_surprise=int((k & post).sum()),
+        dep_jump_surprise=round(float(np.mean([j for s, j in jump if s])), 4) if any(s for s, _ in jump) else None,
+        dep_jump_quiet_fomc=round(float(np.mean([j for s, j in jump if not s])), 4),
+        dep_jump_any_day=round(float(rnd.mean()), 4),
+        n_fomc=len(ev), n_surprise=sum(e["surprise"] for e in ev),
+        off_days=int((~d["on"]).sum()), days=int(len(d)),
+    )
+
+    # wrong-if checks, on information known tonight
+    vrp_known = d.loc[k, "vrp"]
+    recent = vrp_known.iloc[-126:]
+    three_y = d.index >= d.index[-1] - pd.Timedelta(days=3 * 365)
+    m = ladder_sw.dropna()
+    sd = m.std()
+    wrong = [
+        dict(rule="Premium gone: average VRP over the last 6 months (126 days, last known) below 0",
+             value=round(float(recent.mean()), 2), threshold="< 0", tripped=bool(recent.mean() < 0)),
+        dict(rule="Switch useless: over the last 3 years, VRP after surprises is not lower than on other days",
+             value=f"{d.loc[k & post & three_y, 'vrp'].mean():.2f} vs {d.loc[k & ~post & three_y, 'vrp'].mean():.2f}",
+             threshold="post >= other",
+             tripped=bool(d.loc[k & post & three_y, "vrp"].mean() >= d.loc[k & ~post & three_y, "vrp"].mean())),
+        dict(rule="Losing streak: last 3 months of strategy P&L below minus 2 monthly standard deviations",
+             value=round(float(m.iloc[-3:].sum()), 1), threshold=f"< {-2 * sd:.0f}",
+             tripped=bool(m.iloc[-3:].sum() < -2 * sd)),
+    ]
+
+    last = d.iloc[-1]
+    nxt = [s for s in FOMC if pd.Timestamp(s) > d.index[-1]]
+    sur = [e for e in ev if e["surprise"]]
+    now = dict(date=str(d.index[-1].date()), vix=round(float(last["VIXCLS"]), 2), rv_trail=round(float(last["rv_trail"]), 2),
+               vrp_trail=round(float(last["vrp_trail"]), 2), dep=round(float(last["dep"]), 3),
+               dep_pct_1y=round(float((d["dep"].iloc[-252:] <= last["dep"]).mean()), 2),
+               switch="ON" if bool(last["on"]) else "OFF",
+               last_fomc=ev[-1] if ev else None, last_surprise=sur[-1]["date"] if sur else None,
+               next_fomc=nxt[0] if nxt else None, spx=round(float(last["SP500"]), 2))
+
+    cut = d.index >= "2022-01-01"
+    ch = d.loc[cut]
+    f = lambda s: [None if (v is None or (isinstance(v, float) and np.isnan(v))) else round(float(v), 3) for v in s]
+    charts = dict(dates=[str(x.date()) for x in ch.index], vix=f(ch["VIXCLS"]), rv_trail=f(ch["rv_trail"]),
+                  rv_fwd=f(ch["rv_fwd"]), vrp=f(ch["vrp"]), dep=f(ch["dep"]), on=[bool(x) for x in ch["on"]],
+                  fomc=[dict(date=e["date"], move_bp=e["move_bp"], surprise=e["surprise"]) for e in ev if e["date"] >= "2022-01-01"],
+                  months=[str(p) for p in ladder_sw.index],
+                  cum_all=f(ladder_all.cumsum()), cum_switch=f(ladder_sw.cumsum()))
+    return dict(now=now, evidence=evidence, perf=dict(always=perf(ladder_all), with_switch=perf(ladder_sw)),
+                wrong_if=wrong, charts=charts,
+                params=dict(window=N, dep_window=DEP_WIN, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
+                            iv_haircut=IV_HAIRCUT, cost_per_straddle=COST, start=START),
+                margin_per_straddle=round(float(0.2 * last["SP500"] * SPY_PER_SPX * 100 * 1.0), 0))
+
+
+def main(fetcher=fetch):
+    d = load(fetcher)
+    res = build(d)
+    OUT.write_text(json.dumps(res, separators=(",", ":")))
+    print(json.dumps(dict(now=res["now"], evidence=res["evidence"], perf=res["perf"],
+                          wrong_if=[(w["rule"][:40], w["value"], w["tripped"]) for w in res["wrong_if"]]), indent=1))
+
+
+if __name__ == "__main__":
+    main()

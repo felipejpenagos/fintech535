@@ -1,0 +1,37 @@
+name: Thesis tracker refresh
+
+on:
+  workflow_dispatch:
+  schedule:
+    # FRED posts the prior day's VIX, S&P 500, yields and spreads overnight and in the morning.
+    - cron: "0 3 * * 2-6"     # 10pm ET, alongside the order bot
+    - cron: "30 13 * * 1-5"   # 8:30am ET, picks up FRED's morning updates
+  push:
+    branches: [main]
+    paths:
+      - "final-thesis/src/**"
+      - ".github/workflows/thesis_tracker.yml"
+
+concurrency:
+  group: thesis-tracker
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  tracker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q pandas numpy
+      - name: Fetch FRED and rebuild the tracker
+        run: python final-thesis/src/tracker.py
+      - name: Commit tracker data
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "Thesis tracker: nightly refresh"
+          file_pattern: final-thesis/tracker.json
