@@ -21,8 +21,10 @@ What it computes (one row per S&P trading day):
                2y, 10y, IG, HY, log dollar, log oil (the independent study's panel, VIX left
                out so the switch does not reuse the thing it is timing)
     surprise   Fed decision days where the 2-year yield moved >= 10 bp close to close
-    switch     OFF after a surprise until dep falls back to its pre-meeting level
-               (at least 5, at most 20 trading days); ON otherwise
+    switch     the strategy's rule: OFF when dep is above its 80th percentile of the
+               past year (trailing, no look-ahead); ON otherwise
+    fed_on     the first switch tested (OFF after a Fed surprise until dep settles);
+               kept for comparison because it did not work
     pnl        delta-hedged short 21-day ATM SPY straddle, one per day (a 21-rung ladder):
                P&L ~ vega * (iv^2 - rv^2) / (2 iv), iv = VIX - haircut, net of costs
 """
@@ -43,6 +45,7 @@ SERIES = ["VIXCLS", "SP500", "DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2", "DTW
 
 N = 21                 # option life and realized-vol window (trading days)
 DEP_WIN = 20           # correlation window
+DEP_PCT_OFF = 0.80     # switch OFF above this percentile of the past year's dependence (set once, not tuned)
 SURPRISE_BP = 10       # |change in 2y yield| on decision day that counts as a surprise
 OFF_MIN, OFF_MAX = 5, 20
 IV_HAIRCUT = 2.0       # VIX sits ~1-3 vol points above 30-day ATM implied vol (it includes OTM puts)
@@ -205,8 +208,12 @@ def build(d):
     d["vrp"] = d["VIXCLS"] - d["rv_fwd"]
     d["vrp_trail"] = d["VIXCLS"] - d["rv_trail"]
     d["dep"] = dependence(d)
+    d["dep_pct"] = d["dep"].rolling(252, min_periods=120).apply(
+        lambda w: (w[:-1] <= w[-1]).mean() if len(w) > 1 else np.nan, raw=True)
+    hi_dep = d["dep_pct"] > DEP_PCT_OFF
     ev = fed_events(d)
-    d["on"] = switch(d, ev)
+    d["fed_on"] = switch(d, ev)
+    d["on"] = ~hi_dep
     gross, net = straddle_pnl(d)
     d["net"] = net
 
@@ -217,8 +224,6 @@ def build(d):
     last_full = d.index[known][-1].to_period("M")
     ladder_all, ladder_sw = ladder_all[ladder_all.index < last_full], ladder_sw[ladder_sw.index < last_full]
 
-    d["dep_pct"] = d["dep"].rolling(252, min_periods=120).apply(lambda w: (w[:-1] <= w[-1]).mean() if len(w) > 1 else np.nan, raw=True)
-    hi_dep = d["dep_pct"] > 0.8
 
     def ladder(n, take):
         m = (n.where(take, 0.0).where(n.notna()) / N).groupby(d.index.to_period("M")).sum(min_count=1)
@@ -226,9 +231,9 @@ def build(d):
 
     variants = {
         "always": ladder(net, pd.Series(True, index=d.index)),
-        "fed_switch": ladder(net, d["on"]),
-        "dep_regime": ladder(net, ~hi_dep),
-        "both": ladder(net, d["on"] & ~hi_dep),
+        "fed_switch": ladder(net, d["fed_on"]),
+        "dep_regime": ladder(net, d["on"]),
+        "both": ladder(net, d["fed_on"] & d["on"]),
     }
     haircut = {str(h): perf(ladder(straddle_pnl(d, h)[1], pd.Series(True, index=d.index))) for h in (0.0, 1.0, 2.0, 3.0)}
 
@@ -254,25 +259,29 @@ def build(d):
         dep_jump_quiet_fomc=round(float(np.mean([j for s, j in jump if not s])), 4),
         dep_jump_any_day=round(float(rnd.mean()), 4),
         vrp_high_dep=round(float(d.loc[k & hi_dep, "vrp"].mean()), 2),
-        vrp_low_dep=round(float(d.loc[k & (d["dep_pct"] <= 0.8), "vrp"].mean()), 2),
+        vrp_low_dep=round(float(d.loc[k & (d["dep_pct"] <= DEP_PCT_OFF), "vrp"].mean()), 2),
+        rv_high_dep=round(float(d.loc[k & hi_dep, "rv_fwd"].mean()), 2),
+        rv_low_dep=round(float(d.loc[k & (d["dep_pct"] <= DEP_PCT_OFF), "rv_fwd"].mean()), 2),
+        vix_high_dep=round(float(d.loc[k & hi_dep, "VIXCLS"].mean()), 2),
+        vix_low_dep=round(float(d.loc[k & (d["dep_pct"] <= DEP_PCT_OFF), "VIXCLS"].mean()), 2),
         days_high_dep=int((k & hi_dep).sum()),
         n_fomc=len(ev), n_surprise=sum(e["surprise"] for e in ev),
-        off_days=int((~d["on"]).sum()), days=int(len(d)),
+        off_days=int((~d["on"]).sum()), fed_off_days=int((~d["fed_on"]).sum()), days=int(len(d)),
     )
 
     # wrong-if checks, on information known tonight
     vrp_known = d.loc[k, "vrp"]
     recent = vrp_known.iloc[-126:]
     three_y = d.index >= d.index[-1] - pd.Timedelta(days=3 * 365)
-    m = ladder_sw.dropna()
+    m = variants["dep_regime"].dropna()
     sd = m.std()
     wrong = [
         dict(rule="Premium gone: average VRP over the last 6 months (126 days, last known) below 0",
              value=round(float(recent.mean()), 2), threshold="< 0", tripped=bool(recent.mean() < 0)),
-        dict(rule="Switch useless: over the last 3 years, VRP after surprises is not lower than on other days",
-             value=f"{d.loc[k & post & three_y, 'vrp'].mean():.2f} vs {d.loc[k & ~post & three_y, 'vrp'].mean():.2f}",
-             threshold="post >= other",
-             tripped=bool(d.loc[k & post & three_y, "vrp"].mean() >= d.loc[k & ~post & three_y, "vrp"].mean())),
+        dict(rule="Switch useless: over the last 3 years, the premium in high-correlation regimes is not lower than in normal ones",
+             value=f"{d.loc[k & hi_dep & three_y, 'vrp'].mean():.2f} vs {d.loc[k & ~hi_dep & three_y, 'vrp'].mean():.2f}",
+             threshold="high >= normal",
+             tripped=bool(d.loc[k & hi_dep & three_y, "vrp"].mean() >= d.loc[k & ~hi_dep & three_y, "vrp"].mean())),
         dict(rule="Losing streak: last 3 months of strategy P&L below minus 2 monthly standard deviations",
              value=round(float(m.iloc[-3:].sum()), 1), threshold=f"< {-2 * sd:.0f}",
              tripped=bool(m.iloc[-3:].sum() < -2 * sd)),
@@ -283,7 +292,7 @@ def build(d):
     sur = [e for e in ev if e["surprise"]]
     now = dict(date=str(d.index[-1].date()), vix=round(float(last["VIXCLS"]), 2), rv_trail=round(float(last["rv_trail"]), 2),
                vrp_trail=round(float(last["vrp_trail"]), 2), dep=round(float(last["dep"]), 3),
-               dep_pct_1y=round(float((d["dep"].iloc[-252:] <= last["dep"]).mean()), 2),
+               dep_pct_1y=round(float(last["dep_pct"]), 2), dep_off_above=DEP_PCT_OFF,
                switch="ON" if bool(last["on"]) else "OFF",
                last_fomc=ev[-1] if ev else None, last_surprise=sur[-1]["date"] if sur else None,
                next_fomc=nxt[0] if nxt else None, spx=round(float(last["SP500"]), 2))
@@ -298,7 +307,7 @@ def build(d):
                   cum={k_: f(v.cumsum()) for k_, v in variants.items()}, dep_pct=f(ch["dep_pct"]))
     return dict(now=now, evidence=evidence, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
                 wrong_if=wrong, charts=charts,
-                params=dict(window=N, dep_window=DEP_WIN, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
+                params=dict(window=N, dep_window=DEP_WIN, dep_pct_off=DEP_PCT_OFF, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
                             iv_haircut=IV_HAIRCUT, cost_per_straddle=COST, start=START),
                 sources=dict(SOURCES),
                 margin_per_straddle=round(float(0.2 * last["SP500"] * SPY_PER_SPX * 100 * 1.0), 0))
