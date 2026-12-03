@@ -51,6 +51,7 @@ OFF_MIN, OFF_MAX = 5, 20
 IV_HAIRCUT = 2.0       # VIX sits ~1-3 vol points above 30-day ATM implied vol (it includes OTM puts)
 COST = 15.0            # $ per straddle per month: entry half-spread on 2 legs + daily hedge trades
 SPY_PER_SPX = 0.1      # SPY ~ S&P 500 / 10
+INCEPTION = "2026-12-02"   # thesis published 3 Dec 2026; live record counts from the 2 Dec close
 
 # FOMC decision days (second day of each meeting), federalreserve.gov calendar
 FOMC = """2016-01-27 2016-03-16 2016-04-27 2016-06-15 2016-07-27 2016-09-21 2016-11-02 2016-12-14
@@ -312,6 +313,32 @@ def build(d):
     yearly = {str(y): dict(vrp=round(float(g["vrp"].mean()), 2), neg=round(float((g["vrp"] < 0).mean()), 3))
               for y, g in vk.groupby(vk.index.year)}
 
+    # live record since inception: daily theta-minus-gamma P&L of the ladder, entries only while the switch is on
+    #   each open straddle e earns  (1/N) * 1/2 * Gamma_e * S_{t-1}^2 * (sigma_e^2/252 - r_t^2)  per day
+    S_ = (d["SP500"] * SPY_PER_SPX).values
+    sig_ = ((d["VIXCLS"] - IV_HAIRCUT).clip(lower=5) / 100).values
+    r_ = np.log(d["SP500"]).diff().values
+    on_ = d["on"].values
+    dates_ = d.index
+    i0 = int(np.searchsorted(dates_, pd.Timestamp(INCEPTION)))
+    live, cum_ = [], 0.0
+    for t in range(i0, len(d)):
+        pnl = 0.0
+        if t > i0:
+            for e in range(max(i0, t - N), t):
+                if on_[e]:
+                    gamma = 2 * 0.3989 / (S_[e] * sig_[e] * math.sqrt(N / 252)) * 100
+                    pnl += 0.5 * gamma * S_[t - 1] ** 2 * (sig_[e] ** 2 / 252 - r_[t] ** 2) / N
+        if on_[t]:
+            pnl -= COST / N
+        cum_ += pnl
+        live.append(dict(date=str(dates_[t].date()), spx=round(float(d["SP500"].iloc[t]), 2),
+                         ret=None if t == i0 else round(float(r_[t]) * 100, 2),
+                         vix=round(float(d["VIXCLS"].iloc[t]), 2), rv=round(float(d["rv_trail"].iloc[t]), 2),
+                         dep_pct=round(float(d["dep_pct"].iloc[t]), 3), switch="ON" if on_[t] else "OFF",
+                         open=int(sum(on_[e] for e in range(max(i0, t - N + 1), t + 1))),
+                         pnl=round(pnl, 2), cum=round(cum_, 2)))
+
     # wrong-if checks, on information known tonight
     vrp_known = d.loc[k, "vrp"]
     recent = vrp_known.iloc[-126:]
@@ -348,7 +375,7 @@ def build(d):
                   fomc=[dict(date=e["date"], move_bp=e["move_bp"], surprise=e["surprise"]) for e in ev if e["date"] >= "2022-01-01"],
                   months=[str(p) for p in ladder_sw.index],
                   cum={k_: f(v.cumsum()) for k_, v in variants.items()}, dep_pct=f(ch["dep_pct"]))
-    return dict(now=now, evidence=evidence, tests=tests, buckets=buckets, hist=hist, yearly=yearly, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
+    return dict(now=now, evidence=evidence, tests=tests, inception=INCEPTION, live=live, buckets=buckets, hist=hist, yearly=yearly, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
                 wrong_if=wrong, charts=charts,
                 params=dict(window=N, dep_window=DEP_WIN, dep_pct_off=DEP_PCT_OFF, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
                             iv_haircut=IV_HAIRCUT, cost_per_straddle=COST, start=START),
