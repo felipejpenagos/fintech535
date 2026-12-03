@@ -269,6 +269,35 @@ def build(d):
         off_days=int((~d["on"]).sum()), fed_off_days=int((~d["fed_on"]).sum()), days=int(len(d)),
     )
 
+    # hypothesis tests on non-overlapping 21-day samples (overlapping windows would fake the t-stats)
+    from math import sqrt
+    samp = d.loc[k].iloc[::N]
+    def tstat(x):
+        x = x.dropna()
+        return dict(n=int(len(x)), mean=round(float(x.mean()), 2), se=round(float(x.std() / sqrt(len(x))), 2),
+                    t=round(float(x.mean() / (x.std() / sqrt(len(x)))), 2))
+    hi_s, lo_s = samp.loc[samp["dep_pct"] > DEP_PCT_OFF, "vrp"].dropna(), samp.loc[samp["dep_pct"] <= DEP_PCT_OFF, "vrp"].dropna()
+    welch = (lo_s.mean() - hi_s.mean()) / sqrt(lo_s.var() / len(lo_s) + hi_s.var() / len(hi_s))
+    tests = dict(h1=tstat(samp["vrp"]),
+                 h2=dict(high=tstat(hi_s), low=tstat(lo_s), diff=round(float(lo_s.mean() - hi_s.mean()), 2), t=round(float(welch), 2)),
+                 h3=dict(n_surprise=sum(1 for s_, _ in jump if s_), n_quiet=sum(1 for s_, _ in jump if not s_),
+                         jump_surprise=evidence["dep_jump_surprise"], jump_quiet=evidence["dep_jump_quiet_fomc"]))
+
+    # premium by correlation bucket, distribution by regime, by year
+    edges = [0, .2, .4, .6, .8, 1.0001]
+    buckets = []
+    for lo_, hi_ in zip(edges, edges[1:]):
+        m_ = k & (d["dep_pct"] >= lo_) & (d["dep_pct"] < hi_)
+        buckets.append(dict(lo=lo_, hi=min(hi_, 1.0), n=int(m_.sum()), vrp=round(float(d.loc[m_, "vrp"].mean()), 2),
+                            vix=round(float(d.loc[m_, "VIXCLS"].mean()), 2), rv=round(float(d.loc[m_, "rv_fwd"].mean()), 2),
+                            neg=round(float((d.loc[m_, "vrp"] < 0).mean()), 3)))
+    bins = list(range(-40, 31, 2))
+    vk = d.loc[k]
+    hist = dict(bins=bins, on=np.histogram(vk.loc[vk["on"], "vrp"].clip(-40, 29.9), bins)[0].tolist(),
+                off=np.histogram(vk.loc[~vk["on"], "vrp"].clip(-40, 29.9), bins)[0].tolist())
+    yearly = {str(y): dict(vrp=round(float(g["vrp"].mean()), 2), neg=round(float((g["vrp"] < 0).mean()), 3))
+              for y, g in vk.groupby(vk.index.year)}
+
     # wrong-if checks, on information known tonight
     vrp_known = d.loc[k, "vrp"]
     recent = vrp_known.iloc[-126:]
@@ -305,7 +334,7 @@ def build(d):
                   fomc=[dict(date=e["date"], move_bp=e["move_bp"], surprise=e["surprise"]) for e in ev if e["date"] >= "2022-01-01"],
                   months=[str(p) for p in ladder_sw.index],
                   cum={k_: f(v.cumsum()) for k_, v in variants.items()}, dep_pct=f(ch["dep_pct"]))
-    return dict(now=now, evidence=evidence, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
+    return dict(now=now, evidence=evidence, tests=tests, buckets=buckets, hist=hist, yearly=yearly, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
                 wrong_if=wrong, charts=charts,
                 params=dict(window=N, dep_window=DEP_WIN, dep_pct_off=DEP_PCT_OFF, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
                             iv_haircut=IV_HAIRCUT, cost_per_straddle=COST, start=START),
