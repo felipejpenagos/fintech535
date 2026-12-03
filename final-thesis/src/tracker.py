@@ -269,17 +269,31 @@ def build(d):
         off_days=int((~d["on"]).sum()), fed_off_days=int((~d["fed_on"]).sum()), days=int(len(d)),
     )
 
-    # hypothesis tests on non-overlapping 21-day samples (overlapping windows would fake the t-stats)
-    from math import sqrt
-    samp = d.loc[k].iloc[::N]
-    def tstat(x):
-        x = x.dropna()
-        return dict(n=int(len(x)), mean=round(float(x.mean()), 2), se=round(float(x.std() / sqrt(len(x))), 2),
-                    t=round(float(x.mean() / (x.std() / sqrt(len(x)))), 2))
-    hi_s, lo_s = samp.loc[samp["dep_pct"] > DEP_PCT_OFF, "vrp"].dropna(), samp.loc[samp["dep_pct"] <= DEP_PCT_OFF, "vrp"].dropna()
-    welch = (lo_s.mean() - hi_s.mean()) / sqrt(lo_s.var() / len(lo_s) + hi_s.var() / len(hi_s))
-    tests = dict(h1=tstat(samp["vrp"]),
-                 h2=dict(high=tstat(hi_s), low=tstat(lo_s), diff=round(float(lo_s.mean() - hi_s.mean()), 2), t=round(float(welch), 2)),
+    # hypothesis tests on every day, Newey-West standard errors (21-day windows overlap, so plain t-stats would be inflated)
+    def nw(y, X, lags=N):
+        y, X = np.asarray(y, float), np.asarray(X, float)
+        XtX_inv = np.linalg.inv(X.T @ X)
+        beta = XtX_inv @ X.T @ y
+        u = (y - X @ beta)[:, None] * X
+        S = u.T @ u
+        for l in range(1, lags + 1):
+            w = 1 - l / (lags + 1)
+            G = u[l:].T @ u[:-l]
+            S += w * (G + G.T)
+        se = np.sqrt(np.diag(XtX_inv @ S @ XtX_inv))
+        return beta, se
+    tk = d.loc[k & d["dep_pct"].notna()]
+    hi_t = (tk["dep_pct"] > DEP_PCT_OFF).astype(float).values
+    one_ = np.ones(len(tk))
+    b1, s1 = nw(d.loc[k, "vrp"].values, np.ones((int(k.sum()), 1)))
+    b2, s2 = nw(tk["vrp"].values, np.column_stack([one_, hi_t]))
+    b3, s3 = nw(tk["net"].values, np.column_stack([one_, hi_t]))
+    tests = dict(h1=dict(n=int(k.sum()), mean=round(float(b1[0]), 2), se=round(float(s1[0]), 2), t=round(float(b1[0] / s1[0]), 2)),
+                 h2=dict(n=int(len(tk)), n_high=int(hi_t.sum()),
+                         low=round(float(b2[0]), 2), high=round(float(b2[0] + b2[1]), 2),
+                         diff=round(float(-b2[1]), 2), se=round(float(s2[1]), 2), t=round(float(-b2[1] / s2[1]), 2),
+                         pnl_low=round(float(b3[0]), 1), pnl_high=round(float(b3[0] + b3[1]), 1),
+                         pnl_diff=round(float(-b3[1]), 1), pnl_t=round(float(-b3[1] / s3[1]), 2)),
                  h3=dict(n_surprise=sum(1 for s_, _ in jump if s_), n_quiet=sum(1 for s_, _ in jump if not s_),
                          jump_surprise=evidence["dep_jump_surprise"], jump_quiet=evidence["dep_jump_quiet_fomc"]))
 
