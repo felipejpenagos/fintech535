@@ -3,196 +3,327 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thesis: sell index variance, except when markets move together</title>
+<title>Selling index variance, with a correlation switch</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <style>
-:root{--bg:#fff;--fg:#1f2328;--fg2:#59636e;--line:#d1d9e0;--panel:#f6f8fa;--accent:#0969da;--good:#1a7f37;--bad:#cf222e}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--fg2:#9198a1;--line:#3d444d;--panel:#151b23;--accent:#4493f8;--good:#3fb950;--bad:#f85149}}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,Segoe UI,Helvetica,Arial,sans-serif}
-.wrap{max-width:920px;margin:0 auto;padding:0 20px 60px}
+:root{--bg:#fff;--fg:#1f2328;--fg2:#59636e;--line:#d1d9e0;--panel:#f6f8fa;--accent:#0969da;--good:#1a7f37;--warn:#9a6700;--bad:#cf222e;--goodbg:#dafbe1;--warnbg:#fff8c5;--badbg:#ffebe9}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--fg2:#9198a1;--line:#3d444d;--panel:#151b23;--accent:#4493f8;--good:#3fb950;--warn:#d29922;--bad:#f85149;--goodbg:#12261e;--warnbg:#272115;--badbg:#25171c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.65 -apple-system,Segoe UI,Helvetica,Arial,sans-serif}
+.wrap{max-width:940px;margin:0 auto;padding:0 20px 70px}
 .top{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 0 0;z-index:5}
 .top h1{font-size:20px;margin:0}.top p{margin:2px 0 8px;color:var(--fg2);font-size:13px}
 .top a.gh{float:right;font-size:13px;color:var(--accent)}
 nav{display:flex;gap:2px;overflow-x:auto}nav a{padding:8px 12px;color:var(--fg2);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap;font-size:14px}
 nav a.on{color:var(--fg);border-bottom-color:#fd8c73;font-weight:600}
 .page{display:none}.page.on{display:block}
-h2{font-size:18px;margin:22px 0 8px}h3{font-size:15px;margin:16px 0 6px}
-.thesis{font-size:17px;border-left:3px solid var(--accent);padding:8px 14px;background:var(--panel);margin:14px 0}
+h2{font-size:18px;margin:26px 0 8px}h3{font-size:15px;margin:18px 0 6px}
+.thesis{font-size:17px;border-left:3px solid var(--accent);padding:10px 16px;background:var(--panel);margin:16px 0}
+.kicker{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2);margin:18px 0 4px}
 pre,code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;overflow-x:auto}
 table{border-collapse:collapse;width:100%;margin:10px 0;font-variant-numeric:tabular-nums}td,th{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}th{background:var(--panel)}
 td.n,th.n{text-align:right}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:14px 0}
-.cards div{background:var(--panel);border-radius:8px;padding:10px 12px}.cards span{display:block;font-size:12px;color:var(--fg2)}.cards b{font-size:17px}
-.chart{position:relative;height:250px;margin:6px 0 4px}.cap{font-size:12px;color:var(--fg2);margin:16px 0 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
+.cards div{background:var(--panel);border-radius:8px;padding:10px 12px}.cards span{display:block;font-size:12px;color:var(--fg2)}.cards b{font-size:18px}
+.chart{position:relative;height:250px;margin:6px 0 4px}.chart.sm{height:210px}.cap{font-size:12px;color:var(--fg2);margin:18px 0 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.eq{background:var(--panel);border-radius:8px;padding:2px 14px;margin:10px 0;overflow-x:auto}
+.hyp{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:14px 0}
+.hyp h3{margin:2px 0 8px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.hyp dl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;margin:0}.hyp dt{color:var(--fg2);font-size:13px}.hyp dd{margin:0}
+.badge{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.b-good{background:var(--goodbg);color:var(--good)}.b-warn{background:var(--warnbg);color:var(--warn)}.b-bad{background:var(--badbg);color:var(--bad)}
 .ok{color:var(--good);font-weight:600}.no{color:var(--bad);font-weight:600}
 .small{font-size:13px;color:var(--fg2)}
+pre.mermaid{background:none;border:none;margin:14px 0;text-align:center}
 </style>
 </head>
 <body>
 <div class="wrap">
 <div class="top">
   <a class="gh" href="https://github.com/felipejpenagos/fintech535/tree/main/final-thesis">Code</a>
-  <h1>Sell index variance, except when markets move together</h1>
-  <p>Felipe Jaramillo · FINTECH 535 · Final project checkpoint 1 · tracker refreshes nightly from FRED · data through <span id="asof">…</span></p>
+  <h1>Selling index variance, with a correlation switch</h1>
+  <p>Felipe Jaramillo · FINTECH 535 · Final project, checkpoint 1 · tracker refreshes nightly from FRED · data through <span id="asof">…</span></p>
   <nav id="nav"></nav>
 </div>
 
-<section class="page" id="pg-thesis" data-title="Thesis">
-<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but that premium shrinks when bonds, credit, the dollar and oil start moving together. So sell delta-hedged at-the-money SPY options only when cross-asset correlation is below its 80th percentile of the past year.</div>
-<h2>The mispriced risk, and why</h2>
-<p><b>Index variance is overpriced.</b> Investors and pension funds buy index puts as portfolio insurance, and dealers who sell them demand a premium for carrying crash risk. So implied vol usually sits above the vol that follows. Since 2016 the VIX beat the next month's realized S&amp;P vol on <b id="t_pos">…</b> of days, by <b id="t_mean">…</b> vol points on average.</p>
-<p><b>The premium is thinnest when markets move together.</b> Index variance is roughly the average stock variance times the average correlation:</p>
-<pre>σ²(index) ≈ avg correlation × avg σ²(stocks)     so when correlation rises, index variance rises with it</pre>
-<p>When the asset classes in my research panel (rates, credit, dollar, oil) lock together, the market is reacting to one common shock, and realized index vol catches up with implied. In those regimes the premium averaged <b id="t_hi">…</b> points against <b id="t_lo">…</b> otherwise.</p>
-<h2>The trade</h2>
-<p>Sell an at-the-money 1-month SPY straddle each day (a 21-rung ladder, so about one straddle is open at a time) and delta-hedge with SPY shares daily, so direction drops out. The daily P&amp;L of a delta-hedged short option is</p>
-<pre>dP&amp;L ≈ ½ · Γ · S² · (σ²implied − σ²realized) · dt</pre>
-<p>so the position earns exactly the variance premium, and loses when realized beats implied. The switch stops new sales when cross-asset correlation is in the top 20% of its past year.</p>
-<h2>Time horizon</h2>
-<ul>
-<li><b>Each trade:</b> 21 trading days (1-month options), hedged daily.</li>
-<li><b>Switch-off spells:</b> about <b id="t_spell">…</b> trading days on average, so the trade pauses for short stretches rather than whole months.</li>
-<li><b>The premium itself:</b> structural. It comes from steady demand for crash insurance and limited dealer capacity, not from a temporary pricing error. I expect it to last as long as that demand does, years rather than months. The tracker's first wrong-if rule watches for it fading.</li>
-</ul>
-<h2>Tonight</h2>
+<!-- ============================== IDEA ============================== -->
+<section class="page" id="pg-idea" data-title="Idea">
+<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but the premium shrinks when rates, credit, the dollar and oil start moving together. I sell delta-hedged at-the-money SPY options only when that cross-asset correlation is below its 80th percentile of the past year.</div>
+
+<div class="kicker">The simple version</div>
+<ol>
+<li><b>Index options are insurance, and insurance is usually overpriced.</b> Since 2016 the VIX beat the next month's realized S&amp;P vol on <b id="i_pos">…</b> of days.</li>
+<li><b>The insurance pays out when everything moves together.</b> One macro shock hits rates, credit, the dollar and oil at once, and diversification inside the index disappears.</li>
+<li><b>So I sell it, hedge out direction, and stand aside when correlation spikes.</b> The P&amp;L is implied variance minus realized variance, nothing else.</li>
+</ol>
+
+<div class="kicker">How it runs every night</div>
+<pre class="mermaid">
+flowchart LR
+  A[FRED, nightly] --> B[VIX and S&P 500]
+  A --> C[2y, 10y, IG, HY, dollar, oil]
+  B --> D["implied vs realized vol"]
+  C --> E["20-day cross-asset correlation"]
+  E --> F{"above its 80th<br/>percentile?"}
+  F -- yes --> G[stand aside]
+  F -- no --> H["sell 1M ATM SPY straddle,<br/>delta-hedge daily"]
+  D --> H
+  H --> I["P&L ≈ ½ΓS²(σ²impl − σ²real)"]
+  G --> J[wrong-if checks]
+  I --> J
+  J -. next night .-> A
+</pre>
+
+<div class="kicker">Tonight</div>
 <div class="cards" id="cards"></div>
+
+<div class="kicker">Time horizon</div>
+<ul>
+<li><b>Trade:</b> 21 trading days per straddle, laddered daily, hedged daily.</li>
+<li><b>Switch-off spells:</b> about <b id="i_spell">…</b> trading days on average. The trade pauses in short stretches, not whole months.</li>
+<li><b>The edge:</b> structural (demand for crash insurance, limited dealer capacity), so I expect it to last years. Wrong-if rule 1 watches for it fading.</li>
+</ul>
 </section>
 
+<!-- ============================== THEORY ============================== -->
+<section class="page" id="pg-theory" data-title="Theory">
+<h2>1. What I'm selling</h2>
+<p>The variance risk premium: implied vol today against the vol the index actually realizes over the option's life.</p>
+<div class="eq">$$\text{VRP}_t \;=\; \sigma^{\text{impl}}_t \;-\; \sigma^{\text{real}}_{t\to t+21}, \qquad \sigma^{\text{real}}_{t\to t+21} \;=\; \sqrt{\tfrac{252}{21}\textstyle\sum_{s=t+1}^{t+21} r_s^2}$$</div>
+<p>It is a risk premium, not a pricing error. Index puts are the cheapest portfolio insurance there is, so demand is steady. Dealers who sell them carry crash risk with limited balance sheet and charge for it. Investors also dislike states where vol spikes and everything falls together, so they accept paying a premium to hedge them.</p>
+
+<h2>2. Why a delta-hedged short option earns exactly that</h2>
+<p>Short one option, hedge the delta with stock, rebalance daily. Expanding the option price to second order, the delta terms cancel and what's left each day is gamma against theta:</p>
+<div class="eq">$$d\Pi_t \;=\; \tfrac12\,\Gamma_t\,S_t^2\left(\sigma_{\text{impl}}^2 - \sigma_{\text{real},t}^2\right)dt$$</div>
+<p>Theta pays me \(\tfrac12\Gamma S^2\sigma_{\text{impl}}^2\) a day; gamma costs me \(\tfrac12\Gamma S^2\sigma_{\text{real}}^2\). Direction drops out. Over a month, for an at-the-money straddle with vega \(\mathcal V\):</p>
+<div class="eq">$$\Pi \;\approx\; \mathcal V\,\frac{\sigma_{\text{impl}}^2-\bar\sigma_{\text{real}}^2}{2\,\sigma_{\text{impl}}}$$</div>
+<p>It is linear in variance, not vol, so one month where realized doubles costs far more than a quiet month earns. That convexity is the whole risk of the trade.</p>
+
+<h2>3. Why correlation is the enemy</h2>
+<p>An index is a portfolio. Its variance is the weighted sum of every pair's covariance:</p>
+<div class="eq">$$\sigma_I^2 \;=\; \sum_i\sum_j w_i w_j\,\rho_{ij}\,\sigma_i\sigma_j \;\approx\; \bar\rho\,\bar\sigma^2 \quad (\text{many names, similar weights and vols}), \qquad \frac{\partial \sigma_I^2}{\partial \bar\rho} \;=\; \bar\sigma^2 > 0$$</div>
+<p>Selling index variance is partly selling correlation. In a normal market, single-stock moves cancel and realized index vol stays low. When one macro shock drives everything, \(\bar\rho\) jumps, the cancelling stops, and realized index variance catches up with implied. That is when a short-vol book loses.</p>
+
+<h2>4. Measuring "everything moving together"</h2>
+<p>I use the cross-asset panel from my independent study: daily changes in the 2y and 10y yields, IG and HY spreads, and log changes in the dollar and oil. The VIX is left out on purpose, so the signal doesn't reuse the thing it times.</p>
+<div class="eq">$$D_t \;=\; \frac{2}{k(k-1)}\sum_{i&lt;j}\left|\hat\rho_{ij,t}\right| \quad (20\text{-day window}), \qquad s_t \;=\; \mathbb 1\!\left\{\hat F_t(D_t) \le 0.8\right\}$$</div>
+<p>\(\hat F_t\) is the empirical distribution of \(D\) over the trailing 252 days, so the switch uses only past data. \(s_t = 1\) means sell; \(s_t = 0\) means stand aside. The 80% cutoff was set once and not tuned.</p>
+</section>
+
+<!-- ============================== METHOD ============================== -->
+<section class="page" id="pg-method" data-title="Method">
+<p>Three claims, each turned into a prediction I could fail, and tested on 2016 to now. Tests use every day, with Newey–West standard errors, because each day's 21-day window overlaps the next and plain t-stats would overstate the evidence.</p>
+<pre class="mermaid">
+flowchart LR
+  O["Observation:<br/>VIX usually > realized vol"] --> H["Hypotheses<br/>H1, H2, H3"]
+  H --> P[Predictions]
+  P --> T["Tests on FRED data,<br/>2016 to now"]
+  T --> R{Supported?}
+  R -- "H1 yes, H2 promising" --> K["keep:<br/>premium + correlation switch"]
+  R -- "H3 no" --> X["drop the Fed-surprise switch,<br/>use the correlation level"]
+  X --> H
+  K --> M["live tracker and<br/>wrong-if checks"]
+</pre>
+
+<div class="hyp">
+  <h3><span>H1 · The premium exists</span><span class="badge" id="h1b"></span></h3>
+  <dl><dt>Prediction</dt><dd>VIX minus next-month realized vol is positive on average.</dd>
+  <dt>Test</dt><dd>Mean premium across all days, Newey–West t-stat (21 lags).</dd>
+  <dt>Result</dt><dd id="h1r">…</dd></dl>
+  <div class="grid2">
+    <div><div class="cap">Distribution of the premium earned (vol points)</div><div class="chart sm"><canvas id="c_hist"></canvas></div></div>
+    <div><div class="cap">Average premium by year</div><div class="chart sm"><canvas id="c_year"></canvas></div></div>
+  </div>
+  <p class="small">Most of the mass sits a few points above zero, with a long left tail. That tail is the crash months, and it's why the variance math in Theory matters.</p>
+</div>
+
+<div class="hyp">
+  <h3><span>H2 · The premium shrinks when markets move together</span><span class="badge" id="h2b"></span></h3>
+  <dl><dt>Prediction</dt><dd>The premium is smaller, and negative more often, when cross-asset correlation is high.</dd>
+  <dt>Test</dt><dd>Premium and straddle P&amp;L regressed on a top-20%-correlation dummy, Newey–West t-stats. Plus the premium by correlation quintile.</dd>
+  <dt>Result</dt><dd id="h2r">…</dd></dl>
+  <div class="grid2">
+    <div><div class="cap">Average premium by correlation quintile (vol points)</div><div class="chart sm"><canvas id="c_bkt"></canvas></div></div>
+    <div><div class="cap">How often the premium was negative, by quintile</div><div class="chart sm"><canvas id="c_neg"></canvas></div></div>
+  </div>
+</div>
+
+<div class="hyp">
+  <h3><span>H3 · Fed surprises push correlation up</span><span class="badge" id="h3b"></span></h3>
+  <dl><dt>Prediction</dt><dd>After a Fed decision that moves the 2-year yield 10 bp or more, cross-asset correlation rises more than after quiet meetings. This was the original switch, taken from my independent study.</dd>
+  <dt>Test</dt><dd>Change in \(D\) from the day before the decision to 5 days after.</dd>
+  <dt>Result</dt><dd id="h3r">…</dd></dl>
+</div>
+
+<h2>What changed because of the tests</h2>
+<p>H3 failing is why the switch uses the correlation <i>level</i>, not Fed events. The Fed switch stays in the Results table so the comparison is visible. Nothing else was tried. With daily data and a 20-day window, the research question H3 asks probably needs intraday Fed shock series and DCC-GARCH, which is the plan for the independent study.</p>
+</section>
+
+<!-- ============================== TRACKER ============================== -->
 <section class="page" id="pg-tracker" data-title="Tracker">
-<p>All three charts refresh every night from FRED through a GitHub Action. Shaded bands are the days the switch is <b>OFF</b> (correlation in its top 20%). Dashed vertical lines are Fed decisions, dark when the 2-year yield moved 10 bp or more.</p>
-<div class="cap">1. Implied vs realized: VIX against the S&amp;P's trailing 1-month realized vol</div>
+<p>Refreshed every night by a GitHub Action. Shaded bands are days the switch is <b>off</b>. Dashed lines are Fed decisions; dark ones moved the 2-year yield 10 bp or more.</p>
+<div class="cap">1 · Implied vs realized: VIX against the S&amp;P's trailing 1-month realized vol</div>
 <div class="chart"><canvas id="c1"></canvas></div>
-<div class="cap">2. The premium a seller actually earned: VIX minus the realized vol of the following month (blank for the last month, still unknown)</div>
+<div class="cap">2 · The premium a seller actually earned: VIX minus the following month's realized vol (the last month is still unknown)</div>
 <div class="chart"><canvas id="c2"></canvas></div>
-<div class="cap">3. The switch: cross-asset correlation (2y, 10y, IG and HY spreads, dollar, oil), as a percentile of its past year. Above 80% means OFF.</div>
+<div class="cap">3 · The switch: cross-asset correlation as a percentile of its past year. Off above 80%.</div>
 <div class="chart"><canvas id="c3"></canvas></div>
-<h3>How to read it</h3>
-<p class="small">The thesis holds while chart 2 sits mostly above zero, and especially while its negative stretches line up with the shaded bands in chart 1. A negative premium outside the bands is the costly case: the switch was ON and realized vol still won.</p>
+<p class="small">Good sign: chart 2 sits above zero, and its red stretches line up with the shaded bands. Bad sign: red bars outside the bands, where the switch was on and realized vol still won.</p>
 </section>
 
-<section class="page" id="pg-wrongif" data-title="Wrong if">
-<p>Three numbers, checked every night on information known that night. Any one tripping means stop and rethink.</p>
-<table id="wtable"><tr><th>Wrong if</th><th class="n">Tonight</th><th class="n">Trips at</th><th>Status</th></tr></table>
-<p class="small">Two of them use the premium a seller earned, which is only known 21 trading days later, so they always look back at least a month.</p>
-</section>
-
-<section class="page" id="pg-alpha" data-title="Alpha and costs">
-<h2>Rough P&amp;L per straddle, 2016 to now</h2>
-<p>One delta-hedged short ATM SPY straddle ladder, P&amp;L ≈ vega · (σ²ᵢ − σ²ᵣ) / 2σᵢ, with σᵢ = VIX − 2 points (VIX sits above at-the-money vol because it includes out-of-the-money puts) and $15 of costs per straddle per month (half-spread on two legs plus daily hedge trades).</p>
+<!-- ============================== RESULTS ============================== -->
+<section class="page" id="pg-results" data-title="Alpha and costs">
+<p>One delta-hedged short ATM SPY straddle ladder, priced with the formula from Theory. Implied vol = VIX − 2 points (the VIX includes out-of-the-money puts, so it sits above at-the-money vol). Costs = $15 per straddle per month for two-leg half-spreads plus daily hedge trades.</p>
+<div class="cap">Cumulative P&amp;L per straddle</div>
 <div class="chart"><canvas id="c4"></canvas></div>
+<div class="cap">Drawdown from the running peak</div>
+<div class="chart sm"><canvas id="c5"></canvas></div>
 <table id="ptable"></table>
-<h2>What this says</h2>
+<h2>Rough alpha</h2>
 <ul id="alpha_notes"></ul>
-<h3>The biggest unknown: how far ATM vol sits below the VIX</h3>
+<h3>Biggest assumption: how far ATM vol sits below the VIX</h3>
 <table id="htable"></table>
-<p class="small">Each point of that gap is worth about $90 per straddle per month, so the edge is small next to the uncertainty in this assumption. The next step is to replace the VIX with real at-the-money SPY implied vol from LSEG (the nightly order bot already pulls option quotes this way) and remove the haircut altogether.</p>
+<p class="small">Each point of that gap is worth about $90 per straddle per month, which is more than the edge itself. The next step is to replace the VIX with real at-the-money SPY implied vol from LSEG; the nightly order bot already pulls option quotes that way.</p>
 </section>
 
+<!-- ============================== WRONG IF ============================== -->
+<section class="page" id="pg-wrongif" data-title="Wrong if">
+<p>Three numbers, checked nightly on information known that night. If one trips, I stop and rethink.</p>
+<table id="wtable"><tr><th>Wrong if</th><th class="n">Tonight</th><th class="n">Trips at</th><th>Status</th></tr></table>
+<p class="small">Two of them use the realized premium, which is only known 21 trading days later, so they always look back at least a month.</p>
+</section>
+
+<!-- ============================== MACRO ============================== -->
 <section class="page" id="pg-macro" data-title="Macro">
-<h2>Why it should hold now, and what could break it</h2>
-<p><b>Rates.</b> The Fed has held the target range at 3½ to 3¾% since the start of the year, close to its estimate of neutral, so rate policy is no longer a one-way source of shocks. The next decision is <b>December 9</b>. Fed days matter to this trade through the switch: a hawkish surprise that drags bonds, credit and the dollar together raises cross-asset correlation, which is exactly when the strategy stands aside. (Tested on its own, a Fed-surprise switch did not help; see Method.)</p>
-<p><b>The November tech selloff.</b> Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. <span id="m_sent"></span> The correlation percentile is <b id="m_dep">…</b>, so the switch is <b id="m_sw">…</b>. A selloff that stays inside equities (AI names, semis) without spilling into credit and rates keeps correlation low, and the switch then lets the strategy keep selling into it.</p>
-<p><b>What would break it.</b> A broad risk-off, where credit spreads widen with equities falling and the dollar jumping, pushes correlation up and turns the switch off, which is the design working. The real danger is a crash that starts inside one asset class before correlation reacts: the switch lags by days, and a delta-hedged short straddle loses on gamma during that gap. That is why position size and the losing-streak rule matter more than the switch.</p>
-<p><b>Financing.</b> Margin on a short straddle is roughly 20% of the notional (about <b id="m_margin">…</b> per SPY straddle). That collateral earns T-bill interest, so lower rates trim the trade's total return but not its edge.</p>
+<h2>Why it should hold now, and what breaks it</h2>
+<p><b>Rates.</b> The Fed has held 3½ to 3¾% since the start of the year, close to its own estimate of neutral. The next decision is <b>December 9</b>. A hawkish surprise that drags bonds, credit and the dollar together raises cross-asset correlation, and that is exactly when the switch turns off. On its own, a Fed-event switch didn't help (H3).</p>
+<p><b>The November tech selloff.</b> Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. <span id="m_sent"></span> Correlation sits at the <b id="m_dep">…</b> percentile, so the switch is <b id="m_sw">…</b>. A selloff that stays inside AI and semis without spilling into credit and rates keeps correlation low, so the trade keeps selling into it.</p>
+<p><b>What breaks it.</b> A broad risk-off (spreads widening, dollar jumping, equities down together) turns the switch off, which is the design working. The real risk is a crash that starts inside equities before correlation reacts. The switch lags by days, and a short straddle loses on gamma in that gap. Sizing and the losing-streak rule matter more than the switch.</p>
+<p><b>Financing.</b> Margin on a short straddle is roughly 20% of notional, about <b id="m_margin">…</b> per SPY straddle. The collateral earns T-bill interest, so rate cuts trim total return, not the edge.</p>
 </section>
 
-<section class="page" id="pg-method" data-title="Method and data">
-<h2>Data</h2>
+<!-- ============================== DATA ============================== -->
+<section class="page" id="pg-data" data-title="Data">
 <table>
 <tr><th>Series</th><th>FRED id</th><th>Used for</th></tr>
-<tr><td>VIX</td><td><code>VIXCLS</code></td><td>implied vol (σᵢ)</td></tr>
-<tr><td>S&amp;P 500</td><td><code>SP500</code></td><td>realized vol, SPY ≈ S&amp;P/10</td></tr>
-<tr><td>2y and 10y Treasury</td><td><code>DGS2</code>, <code>DGS10</code></td><td>correlation panel, Fed surprises</td></tr>
-<tr><td>IG and HY spreads</td><td><code>BAMLC0A0CM</code>, <code>BAMLH0A0HYM2</code></td><td>correlation panel (FRED keeps 3 years; the index uses the other four series before that)</td></tr>
-<tr><td>Dollar, WTI oil</td><td><code>DTWEXBGS</code>, <code>DCOILWTICO</code></td><td>correlation panel</td></tr>
+<tr><td>VIX</td><td><code>VIXCLS</code></td><td>implied vol</td></tr>
+<tr><td>S&amp;P 500</td><td><code>SP500</code></td><td>realized vol; SPY ≈ S&amp;P / 10</td></tr>
+<tr><td>2y, 10y Treasury</td><td><code>DGS2</code>, <code>DGS10</code></td><td>correlation panel, Fed surprises</td></tr>
+<tr><td>IG, HY spreads</td><td><code>BAMLC0A0CM</code>, <code>BAMLH0A0HYM2</code></td><td>correlation panel (FRED keeps 3 years; earlier, the index uses the other four)</td></tr>
+<tr><td>Dollar, WTI</td><td><code>DTWEXBGS</code>, <code>DCOILWTICO</code></td><td>correlation panel</td></tr>
 </table>
-<p class="small">All public, so the page can show raw levels. Backups if FRED throttles the runner: CBOE for the VIX, Stooq for the S&amp;P.</p>
-<h2>Definitions</h2>
-<pre>realized vol (21d)   √(252/21 · Σ r²),  r = daily log return of the S&amp;P 500
-premium earned       VIXₜ − realized vol over t+1 … t+21
-correlation index    20-day mean |correlation| of daily changes in the panel
-                     (VIX left out, so the switch does not reuse what it times)
-switch               OFF when that index is above its 80th percentile of the trailing
-                     252 days (computed only from past data; 80% set once, not tuned)
-Fed surprise         decision day with |Δ 2y yield| ≥ 10 bp, close to close</pre>
-<h2>What I tested first, and why it changed</h2>
-<p>The first version of this thesis used a Fed-surprise switch: stop selling after a surprise until correlation settles. It came from my independent study, which asks whether Fed surprises shift cross-asset dependence. On this data it did not work. There were only <b id="x_n">…</b> surprises since 2016, the switch barely changed P&amp;L (Sharpe <b id="x_fed">…</b> vs <b id="x_all">…</b> always on), and in daily data correlation did not rise after surprises (change <b id="x_j1">…</b> vs <b id="x_j2">…</b> after quiet meetings). The correlation <i>level</i> was the useful signal, so the thesis now uses it directly. Both versions stay in the P&amp;L table, and nothing else was tried.</p>
+<p class="small">All public. If FRED throttles the GitHub runner, the VIX falls back to CBOE and the S&amp;P to Stooq.</p>
 <h2>Limits</h2>
 <ul>
-<li>VIX is a proxy for at-the-money SPY vol; the haircut is the largest assumption (see Alpha).</li>
-<li>The P&amp;L is a gamma approximation with constant vega over the month, not a full simulation with daily rebalancing and real option quotes.</li>
-<li>About 10 years and a handful of crashes (Feb 2018, Mar 2020, Apr 2025) drive most of the risk numbers.</li>
-<li>The daily correlation index reacts within days; the independent study uses intraday Fed shock series and DCC-GARCH, which this tracker approximates with a rolling window.</li>
+<li>VIX stands in for at-the-money SPY vol; the haircut is the largest assumption.</li>
+<li>The P&amp;L is the gamma approximation with constant vega, not a full simulation on real option quotes.</li>
+<li>Ten years with a few crashes (Feb 2018, Mar 2020, Apr 2025) drive most of the risk numbers.</li>
+<li>Correlation from a 20-day window of daily data reacts within days, not hours.</li>
 </ul>
 <h2>Reproduce</h2>
 <pre>git clone https://github.com/felipejpenagos/fintech535 &amp;&amp; cd fintech535
 pip install pandas numpy
-python3 final-thesis/src/tracker.py      # fetches FRED, writes final-thesis/tracker.json
-# runs nightly: .github/workflows/thesis_tracker.yml</pre>
+python3 final-thesis/src/tracker.py     # FRED → final-thesis/tracker.json
+# nightly: .github/workflows/thesis_tracker.yml</pre>
 </section>
 </div>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
 <script>
+const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+try{renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})}catch(e){}
+try{mermaid.initialize({startOnLoad:false,theme:dark?'dark':'neutral',securityLevel:'strict',flowchart:{curve:'basis'}})}catch(e){}
 const pages=[...document.querySelectorAll('.page')],nav=document.getElementById('nav');
 pages.forEach(p=>{const a=document.createElement('a');a.href='#'+p.id.slice(3);a.textContent=p.dataset.title;nav.appendChild(a)});
-function show(){const id=(location.hash||'#thesis').slice(1);pages.forEach(p=>p.classList.toggle('on',p.id==='pg-'+id));
-  nav.querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id));window.scrollTo(0,0)}
+function show(){const id=(location.hash||'#idea').slice(1);pages.forEach(p=>p.classList.toggle('on',p.id==='pg-'+id));
+  nav.querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id));window.scrollTo(0,0);
+  const nodes=[...document.querySelectorAll('#pg-'+id+' .mermaid:not([data-processed])')];
+  if(nodes.length&&window.mermaid){try{mermaid.run({nodes})}catch(e){}}}
 addEventListener('hashchange',show);show();
+
 const $=id=>document.getElementById(id),set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
-const dark=matchMedia('(prefers-color-scheme: dark)').matches,TK=dark?'#9198a1':'#59636e',GD=dark?'#2c2c2a':'#e1e0d9';
-const usd=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString(),pct=v=>Math.round(v*100)+'%';
+const TK=dark?'#9198a1':'#59636e',GD=dark?'#2c2c2a':'#e1e0d9',BLUE=dark?'#3987e5':'#2a78d6',ORG=dark?'#d95926':'#eb6834',
+      VIO=dark?'#9085e9':'#6250d6',GRN=dark?'#199e70':'#1baf7a',RED=dark?'#e66767':'#e34948',GRY='#898781';
+const usd=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString(),pct=v=>Math.round(v*100)+'%',sg=v=>(v>0?'+':'')+v;
+const badge=(id,cls,txt)=>{const e=$(id);e.className='badge '+cls;e.textContent=txt};
+
 fetch('tracker.json?t='+Date.now()).then(r=>r.json()).then(D=>{
-  const N=D.now,E=D.evidence,P=D.perf,C=D.charts;
-  set('asof',N.date);set('t_pos',pct(E.vrp_positive));set('t_mean',E.vrp_mean.toFixed(1));
-  set('t_hi',E.vrp_high_dep.toFixed(1));set('t_lo',E.vrp_low_dep.toFixed(1));
+  const N=D.now,E=D.evidence,P=D.perf,C=D.charts,T=D.tests;
+  set('asof',N.date);set('i_pos',pct(E.vrp_positive));
   let spells=[],run=0;C.on.forEach(o=>{if(!o)run++;else if(run){spells.push(run);run=0}});if(run)spells.push(run);
-  set('t_spell',spells.length?Math.round(spells.reduce((a,b)=>a+b,0)/spells.length):'n/a');
-  const cards=[['VIX (implied)',N.vix.toFixed(1)],['Realized vol, last month',N.rv_trail.toFixed(1)],['Implied minus realized',(N.vrp_trail>0?'+':'')+N.vrp_trail.toFixed(1)],
-    ['Correlation percentile',pct(N.dep_pct_1y)],['Switch',N.switch],['Next Fed decision',N.next_fomc||'n/a']];
-  $('cards').innerHTML=cards.map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
-  set('m_rv',N.rv_trail.toFixed(1));set('m_sent',N.rv_trail>N.vix?'Recent days have been more volatile than options price, the classic losing stretch for a short-vol book.':'Options are pricing more movement than recent days delivered, which is the setting the trade is built for.');set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_sw',N.switch);set('m_margin',usd(D.margin_per_straddle));
-  set('x_n',E.n_surprise);set('x_fed',P.fed_switch.sharpe);set('x_all',P.always.sharpe);set('x_j1',(E.dep_jump_surprise>0?'+':'')+E.dep_jump_surprise.toFixed(3));set('x_j2',(E.dep_jump_quiet_fomc>0?'+':'')+E.dep_jump_quiet_fomc.toFixed(3));
-  // wrong-if
+  set('i_spell',spells.length?Math.round(spells.reduce((a,b)=>a+b,0)/spells.length):'n/a');
+  $('cards').innerHTML=[['VIX',N.vix.toFixed(1)],['Realized vol, 1M',N.rv_trail.toFixed(1)],['Implied − realized',sg(N.vrp_trail.toFixed(1))],
+    ['Correlation pct',pct(N.dep_pct_1y)],['Switch',N.switch==='ON'?'on, selling':'off, aside'],['Next Fed',N.next_fomc||'n/a']]
+    .map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
+
+  // hypotheses
+  badge('h1b',T.h1.t>2?'b-good':'b-bad',T.h1.t>2?'supported':'not supported');
+  set('h1r',`Mean ${T.h1.mean.toFixed(2)} vol points (standard error ${T.h1.se.toFixed(2)}, t = ${T.h1.t}, ${T.h1.n.toLocaleString()} days). Positive on ${pct(E.vrp_positive)} of days.`);
+  const h2=T.h2,h2ok=h2.diff>0&&h2.t>2,h2dir=h2.diff>0;
+  badge('h2b',h2ok?'b-good':h2dir?'b-warn':'b-bad',h2ok?'supported':h2dir?'right direction, not yet significant':'not supported');
+  set('h2r',`Premium: ${h2.low.toFixed(2)} points in normal regimes vs ${h2.high.toFixed(2)} when correlation is in its top 20% (${h2.n_high} of ${h2.n} days); difference ${h2.diff.toFixed(2)}, t = ${h2.t}. Straddle P&L: ${usd(h2.pnl_low)} vs ${usd(h2.pnl_high)} per straddle; difference ${usd(h2.pnl_diff)}, t = ${h2.pnl_t}. Large in dollars, but a handful of crash months drive it, so the tracker keeps testing it live.`);
+  const h3=T.h3,h3ok=h3.jump_surprise>h3.jump_quiet;
+  badge('h3b',h3ok?'b-good':'b-bad',h3ok?'supported':'not supported');
+  set('h3r',`After surprises: ${sg(h3.jump_surprise.toFixed(3))} (n = ${h3.n_surprise}). After quiet meetings: ${sg(h3.jump_quiet.toFixed(3))} (n = ${h3.n_quiet}). Correlation did not rise more after surprises, and ${h3.n_surprise} events is too few to lean on anyway.`);
+
+  // wrong-if, perf, haircut
   $('wtable').innerHTML+=D.wrong_if.map(w=>`<tr><td>${w.rule}</td><td class="n">${w.value}</td><td class="n">${w.threshold}</td><td class="${w.tripped?'no':'ok'}">${w.tripped?'tripped':'holding'}</td></tr>`).join('');
-  // perf table
-  const L={always:'Always selling',fed_switch:'Fed-surprise switch (tested first)',dep_regime:'Correlation switch (the thesis)',both:'Both switches'};
+  const L={always:'Always selling',fed_switch:'Fed-surprise switch (H3)',dep_regime:'Correlation switch (thesis)',both:'Both switches'};
   let h='<tr><th>Version</th><th class="n">Mean / month</th><th class="n">Std / month</th><th class="n">Sharpe</th><th class="n">Months up</th><th class="n">Worst month</th><th class="n">Max drawdown</th></tr>';
   for(const k of ['always','fed_switch','dep_regime','both']){const p=P[k];h+=`<tr${k==='dep_regime'?' style="font-weight:600"':''}><td>${L[k]}</td><td class="n">${usd(p.mean)}</td><td class="n">${usd(p.stdev)}</td><td class="n">${p.sharpe}</td><td class="n">${pct(p.hit)}</td><td class="n">${usd(p.worst)}</td><td class="n">${usd(p.max_dd)}</td></tr>`}
   $('ptable').innerHTML=h;
-  let hh='<tr><th>VIX minus ATM vol</th><th class="n">Mean / month</th><th class="n">Sharpe</th><th class="n">Months up</th></tr>';
-  for(const k of ['0.0','1.0','2.0','3.0']){const p=D.haircut[k];hh+=`<tr${k==='2.0'?' style="font-weight:600"':''}><td>${k} points${k==='2.0'?' (used above)':''}</td><td class="n">${usd(p.mean)}</td><td class="n">${p.sharpe}</td><td class="n">${pct(p.hit)}</td></tr>`}
+  let hh='<tr><th>VIX − ATM vol</th><th class="n">Mean / month</th><th class="n">Sharpe</th><th class="n">Months up</th></tr>';
+  for(const k of ['0.0','1.0','2.0','3.0']){const p=D.haircut[k];hh+=`<tr${k==='2.0'?' style="font-weight:600"':''}><td>${k} points${k==='2.0'?' (used)':''}</td><td class="n">${usd(p.mean)}</td><td class="n">${p.sharpe}</td><td class="n">${pct(p.hit)}</td></tr>`}
   $('htable').innerHTML=hh+'<tr><td colspan="4" class="small">Always-selling version, no switch.</td></tr>';
   const a=P.always,s=P.dep_regime,mY=s.mean*12;
   $('alpha_notes').innerHTML=[
-    `Always selling roughly breaks even after costs (${usd(a.mean)} a month, Sharpe ${a.sharpe}): it wins ${pct(a.hit)} of months, and a few crash months take it all back (worst ${usd(a.worst)}).`,
-    `The correlation switch keeps most of the premium and cuts the crash damage: ${usd(s.mean)} a month, Sharpe ${s.sharpe}, worst month ${usd(s.worst)}, max drawdown ${usd(s.max_dd)} vs ${usd(a.max_dd)}.`,
-    `On about ${usd(D.margin_per_straddle)} of margin per straddle that is roughly ${usd(mY)} a year, or ${(100*mY/D.margin_per_straddle).toFixed(1)}% on margin before T-bill interest on the collateral. A small edge: real, but thin after costs.`,
-    `Turnover is about 12 straddle lifetimes a year plus daily hedges, so costs matter. Doubling the $15 cost assumption removes about $180 a year per straddle.`
+    `<b>Always selling breaks even after costs</b> (${usd(a.mean)}/month, Sharpe ${a.sharpe}). It wins ${pct(a.hit)} of months, then a few crash months give it all back (worst ${usd(a.worst)}).`,
+    `<b>The correlation switch keeps the premium and cuts the damage</b>: ${usd(s.mean)}/month, Sharpe ${s.sharpe}, worst month ${usd(s.worst)}, max drawdown ${usd(s.max_dd)} vs ${usd(a.max_dd)}.`,
+    `<b>On ~${usd(D.margin_per_straddle)} of margin per straddle</b>, that's about ${usd(mY)} a year, ${(100*mY/D.margin_per_straddle).toFixed(1)}% on margin before T-bill interest on the collateral. Real, but thin.`,
+    `<b>Costs matter.</b> About 12 straddle lifetimes a year plus daily hedges; doubling the $15 assumption takes ~$180/year per straddle.`
   ].map(x=>`<li>${x}</li>`).join('');
-  // charts
-  const lab=C.dates,off=C.on.map(o=>!o),fom=C.fomc;
-  const bands={id:'bands',beforeDatasetsDraw(ch){const {ctx,chartArea:A,scales:{x}}=ch;ctx.save();ctx.fillStyle=dark?'rgba(248,81,73,0.13)':'rgba(207,34,46,0.09)';
-      let s=null;for(let i=0;i<=off.length;i++){if(i<off.length&&off[i]){if(s===null)s=i}else if(s!==null){const x0=x.getPixelForValue(s),x1=x.getPixelForValue(i-1);ctx.fillRect(x0,A.top,Math.max(1,x1-x0),A.bottom-A.top);s=null}}
-      for(const f of fom){const i=lab.indexOf(f.date);if(i<0)continue;const px=x.getPixelForValue(i);ctx.strokeStyle=f.surprise?(dark?'#e6edf3':'#1f2328'):(dark?'#555':'#bbb');ctx.setLineDash([3,3]);ctx.lineWidth=f.surprise?1.5:1;ctx.beginPath();ctx.moveTo(px,A.top);ctx.lineTo(px,A.bottom);ctx.stroke()}
-      ctx.restore()}};
-  const base=(yfmt)=>({responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
-    plugins:{legend:{labels:{color:TK,boxWidth:12}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+(c.parsed.y==null?'n/a':yfmt(c.parsed.y))}}},
+  set('m_rv',N.rv_trail.toFixed(1));set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_sw',N.switch.toLowerCase());set('m_margin',usd(D.margin_per_straddle));
+  set('m_sent',N.rv_trail>N.vix?'Recent days moved more than options priced, the classic losing stretch for short vol.':'Options are pricing more movement than recent days delivered, which is the setup the trade wants.');
+
+  // ---------- charts ----------
+  const base=(yfmt,leg=true)=>({responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:leg,labels:{color:TK,boxWidth:12}},tooltip:{callbacks:{label:c=>(c.dataset.label||'')+': '+(c.parsed.y==null?'n/a':yfmt(c.parsed.y))}}},
     scales:{x:{ticks:{color:TK,maxTicksLimit:10},grid:{display:false}},y:{ticks:{color:TK,callback:yfmt},grid:{color:GD}}}});
-  const one=v=>v.toFixed(0);
+  const one=v=>(+v).toFixed(0),lab=C.dates,off=C.on.map(o=>!o),fom=C.fomc;
+  const bands={id:'bands',beforeDatasetsDraw(ch){const {ctx,chartArea:A,scales:{x}}=ch;ctx.save();ctx.fillStyle=dark?'rgba(248,81,73,0.13)':'rgba(207,34,46,0.08)';
+    let s0=null;for(let i=0;i<=off.length;i++){if(i<off.length&&off[i]){if(s0===null)s0=i}else if(s0!==null){const x0=x.getPixelForValue(s0),x1=x.getPixelForValue(i-1);ctx.fillRect(x0,A.top,Math.max(1,x1-x0),A.bottom-A.top);s0=null}}
+    for(const f of fom){const i=lab.indexOf(f.date);if(i<0)continue;const px=x.getPixelForValue(i);ctx.strokeStyle=f.surprise?(dark?'#e6edf3':'#1f2328'):(dark?'#555':'#c4c4c4');ctx.setLineDash([3,3]);ctx.lineWidth=f.surprise?1.4:1;ctx.beginPath();ctx.moveTo(px,A.top);ctx.lineTo(px,A.bottom);ctx.stroke()}
+    ctx.restore()}};
   new Chart($('c1'),{type:'line',plugins:[bands],data:{labels:lab,datasets:[
-    {label:'VIX',data:C.vix,borderColor:'#2a78d6',borderWidth:1.6,pointRadius:0},
-    {label:'Realized vol, trailing month',data:C.rv_trail,borderColor:'#eb6834',borderWidth:1.6,borderDash:[5,3],pointRadius:0}]},options:base(one)});
-  new Chart($('c2'),{type:'bar',plugins:[bands],data:{labels:lab,datasets:[{label:'VIX minus next-month realized',data:C.vrp,
-    backgroundColor:C.vrp.map(v=>v==null?'transparent':v>=0?'#1baf7a':'#e34948'),barPercentage:1,categoryPercentage:1}]},options:base(one)});
+    {label:'VIX',data:C.vix,borderColor:BLUE,borderWidth:1.6,pointRadius:0},
+    {label:'Realized vol, trailing month',data:C.rv_trail,borderColor:ORG,borderWidth:1.6,borderDash:[5,3],pointRadius:0}]},options:base(one)});
+  new Chart($('c2'),{type:'bar',plugins:[bands],data:{labels:lab,datasets:[{label:'VIX − next-month realized',data:C.vrp,
+    backgroundColor:C.vrp.map(v=>v==null?'transparent':v>=0?GRN:RED),barPercentage:1,categoryPercentage:1}]},options:base(one,false)});
   const o3=base(v=>Math.round(v)+'%');o3.scales.y.min=0;o3.scales.y.max=100;
   new Chart($('c3'),{type:'line',plugins:[bands],data:{labels:lab,datasets:[
-    {label:'Correlation percentile (past year)',data:C.dep_pct.map(v=>v==null?null:v*100),borderColor:'#6250d6',borderWidth:1.6,pointRadius:0},
-    {label:'OFF above 80%',data:lab.map(()=>80),borderColor:dark?'#9198a1':'#59636e',borderWidth:1,borderDash:[4,4],pointRadius:0}]},options:o3});
-  const o4=base(v=>usd(v));
-  new Chart($('c4'),{type:'line',data:{labels:C.months,datasets:[
-    {label:'Correlation switch (thesis)',data:C.cum.dep_regime,borderColor:'#6250d6',borderWidth:2.2,pointRadius:0},
-    {label:'Always selling',data:C.cum.always,borderColor:'#898781',borderWidth:1.6,borderDash:[5,3],pointRadius:0},
-    {label:'Fed-surprise switch',data:C.cum.fed_switch,borderColor:'#eda100',borderWidth:1.4,borderDash:[2,3],pointRadius:0}]},options:o4});
+    {label:'Correlation percentile (past year)',data:C.dep_pct.map(v=>v==null?null:v*100),borderColor:VIO,borderWidth:1.6,pointRadius:0},
+    {label:'Off above 80%',data:lab.map(()=>80),borderColor:TK,borderWidth:1,borderDash:[4,4],pointRadius:0}]},options:o3});
+  // equity + drawdown
+  const dd=arr=>{let pk=-Infinity;return arr.map(v=>{if(v==null)return null;pk=Math.max(pk,v);return v-pk})};
+  const eq=[['Correlation switch (thesis)','dep_regime',VIO,2.2,[]],['Always selling','always',GRY,1.6,[5,3]],['Fed-surprise switch','fed_switch','#eda100',1.3,[2,3]]];
+  new Chart($('c4'),{type:'line',data:{labels:C.months,datasets:eq.map(([l,k,c,w,d])=>({label:l,data:C.cum[k],borderColor:c,borderWidth:w,borderDash:d,pointRadius:0}))},options:base(usd)});
+  new Chart($('c5'),{type:'line',data:{labels:C.months,datasets:eq.slice(0,2).map(([l,k,c,w,d])=>({label:l,data:dd(C.cum[k]),borderColor:c,borderWidth:w,borderDash:d,pointRadius:0,
+    fill:k==='dep_regime'?'origin':false,backgroundColor:dark?'rgba(144,133,233,0.12)':'rgba(98,80,214,0.08)'}))},options:base(usd)});
+  // H1: histogram + yearly
+  const H=D.hist,hl=H.bins.slice(0,-1).map(b=>`${b}`);
+  const oh=base(v=>v,true);oh.scales.x.stacked=true;oh.scales.y.stacked=true;oh.scales.x.ticks.maxTicksLimit=12;
+  new Chart($('c_hist'),{type:'bar',data:{labels:hl,datasets:[{label:'switch on',data:H.on,backgroundColor:BLUE,barPercentage:1,categoryPercentage:.95},
+    {label:'switch off',data:H.off,backgroundColor:RED,barPercentage:1,categoryPercentage:.95}]},options:oh});
+  const yrs=Object.keys(D.yearly),yv=yrs.map(y=>D.yearly[y].vrp);
+  new Chart($('c_year'),{type:'bar',data:{labels:yrs,datasets:[{label:'average premium',data:yv,backgroundColor:yv.map(v=>v>=0?GRN:RED),maxBarThickness:24,borderRadius:3}]},options:base(v=>(+v).toFixed(1),false)});
+  // H2: buckets
+  const B=D.buckets,bl=B.map(b=>`${Math.round(b.lo*100)}–${Math.round(b.hi*100)}%`);
+  new Chart($('c_bkt'),{type:'bar',data:{labels:bl,datasets:[{label:'average premium',data:B.map(b=>b.vrp),backgroundColor:B.map((b,i)=>i===4?RED:VIO),maxBarThickness:28,borderRadius:3}]},options:base(v=>(+v).toFixed(1),false)});
+  new Chart($('c_neg'),{type:'bar',data:{labels:bl,datasets:[{label:'share of days negative',data:B.map(b=>b.neg*100),backgroundColor:B.map((b,i)=>i===4?RED:GRY),maxBarThickness:28,borderRadius:3}]},options:base(v=>Math.round(v)+'%',false)});
 }).catch(e=>{document.body.insertAdjacentHTML('afterbegin','<p style="padding:20px">tracker.json could not be loaded: '+e+'</p>')});
 </script>
 </body>
