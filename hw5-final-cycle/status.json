@@ -1,20 +1,20 @@
 {
-  "run_at": "2026-12-01T15:07-05:00",
-  "session": "2026-12-02",
+  "run_at": "2026-12-02T20:17-05:00",
+  "session": "2026-12-03",
   "conid": 208813720,
   "ticker": "GOOGL",
   "name": "ALPHABET INC",
-  "last_close": 272.44,
-  "realized_vol_20d": 0.3563,
-  "implied_vol_atm": 0.6989,
+  "last_close": 296.6,
+  "realized_vol_20d": 0.4337,
+  "implied_vol_atm": 0.3789,
   "iv_detail": {
-    "strike": 272.5,
+    "strike": 297.5,
     "expiry": "2026-12-11",
-    "n": 5
+    "n": 6
   },
   "filter_mode": "all",
-  "filter": "pass: IV > RV",
-  "strike": "pct:-4.9",
+  "filter": "skip: IV <= RV",
+  "strike": null,
   "target_expiry": "2026-12-11",
   "book": {
     "shares": 0,
@@ -22,7 +22,7 @@
     "short_calls": 0,
     "cost_basis": null
   },
-  "decision": "Flat: sell 1 cash-secured put, strike pct:-4.9, limit at mid.",
+  "decision": "Options are cheap (IV 38% <= RV 43%): sell nothing this session.",
   "validation": "all orders pass the Sanji spec check",
   "open_orders": [
     {
