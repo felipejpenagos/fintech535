@@ -37,12 +37,12 @@ td.n,th.n{text-align:right}
   <nav id="nav"></nav>
 </div>
 
-<section class="page" id="thesis" data-title="Thesis">
+<section class="page" id="pg-thesis" data-title="Thesis">
 <div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but that premium shrinks when bonds, credit, the dollar and oil start moving together. So sell delta-hedged at-the-money SPY options only when cross-asset correlation is below its 80th percentile of the past year.</div>
 <h2>The mispriced risk, and why</h2>
 <p><b>Index variance is overpriced.</b> Investors and pension funds buy index puts as portfolio insurance, and dealers who sell them demand a premium for carrying crash risk. So implied vol usually sits above the vol that follows. Since 2016 the VIX beat the next month's realized S&amp;P vol on <b id="t_pos">…</b> of days, by <b id="t_mean">…</b> vol points on average.</p>
 <p><b>The premium is thinnest when markets move together.</b> Index variance is roughly the average stock variance times the average correlation:</p>
-<pre>σ²(index) ≈ ρ̄ · σ̄²(stocks)       so when correlation ρ̄ rises, index variance rises with it</pre>
+<pre>σ²(index) ≈ avg correlation × avg σ²(stocks)     so when correlation rises, index variance rises with it</pre>
 <p>When the asset classes in my research panel (rates, credit, dollar, oil) lock together, the market is reacting to one common shock, and realized index vol catches up with implied. In those regimes the premium averaged <b id="t_hi">…</b> points against <b id="t_lo">…</b> otherwise.</p>
 <h2>The trade</h2>
 <p>Sell an at-the-money 1-month SPY straddle each day (a 21-rung ladder, so about one straddle is open at a time) and delta-hedge with SPY shares daily, so direction drops out. The daily P&amp;L of a delta-hedged short option is</p>
@@ -51,14 +51,14 @@ td.n,th.n{text-align:right}
 <h2>Time horizon</h2>
 <ul>
 <li><b>Each trade:</b> 21 trading days (1-month options), hedged daily.</li>
-<li><b>Switch-off spells:</b> about <b id="t_spell">…</b> trading days on average, so the trade sits out a few weeks at a time.</li>
+<li><b>Switch-off spells:</b> about <b id="t_spell">…</b> trading days on average, so the trade pauses for short stretches rather than whole months.</li>
 <li><b>The premium itself:</b> structural. It comes from steady demand for crash insurance and limited dealer capacity, not from a temporary pricing error. I expect it to last as long as that demand does, years rather than months. The tracker's first wrong-if rule watches for it fading.</li>
 </ul>
 <h2>Tonight</h2>
 <div class="cards" id="cards"></div>
 </section>
 
-<section class="page" id="tracker" data-title="Tracker">
+<section class="page" id="pg-tracker" data-title="Tracker">
 <p>All three charts refresh every night from FRED through a GitHub Action. Shaded bands are the days the switch is <b>OFF</b> (correlation in its top 20%). Dashed vertical lines are Fed decisions, dark when the 2-year yield moved 10 bp or more.</p>
 <div class="cap">1. Implied vs realized: VIX against the S&amp;P's trailing 1-month realized vol</div>
 <div class="chart"><canvas id="c1"></canvas></div>
@@ -70,13 +70,13 @@ td.n,th.n{text-align:right}
 <p class="small">The thesis holds while chart 2 sits mostly above zero, and especially while its negative stretches line up with the shaded bands in chart 1. A negative premium outside the bands is the costly case: the switch was ON and realized vol still won.</p>
 </section>
 
-<section class="page" id="wrongif" data-title="Wrong if">
+<section class="page" id="pg-wrongif" data-title="Wrong if">
 <p>Three numbers, checked every night on information known that night. Any one tripping means stop and rethink.</p>
 <table id="wtable"><tr><th>Wrong if</th><th class="n">Tonight</th><th class="n">Trips at</th><th>Status</th></tr></table>
 <p class="small">Two of them use the premium a seller earned, which is only known 21 trading days later, so they always look back at least a month.</p>
 </section>
 
-<section class="page" id="alpha" data-title="Alpha and costs">
+<section class="page" id="pg-alpha" data-title="Alpha and costs">
 <h2>Rough P&amp;L per straddle, 2016 to now</h2>
 <p>One delta-hedged short ATM SPY straddle ladder, P&amp;L ≈ vega · (σ²ᵢ − σ²ᵣ) / 2σᵢ, with σᵢ = VIX − 2 points (VIX sits above at-the-money vol because it includes out-of-the-money puts) and $15 of costs per straddle per month (half-spread on two legs plus daily hedge trades).</p>
 <div class="chart"><canvas id="c4"></canvas></div>
@@ -88,15 +88,15 @@ td.n,th.n{text-align:right}
 <p class="small">Each point of that gap is worth about $90 per straddle per month, so the edge is small next to the uncertainty in this assumption. The next step is to replace the VIX with real at-the-money SPY implied vol from LSEG (the nightly order bot already pulls option quotes this way) and remove the haircut altogether.</p>
 </section>
 
-<section class="page" id="macro" data-title="Macro">
+<section class="page" id="pg-macro" data-title="Macro">
 <h2>Why it should hold now, and what could break it</h2>
 <p><b>Rates.</b> The Fed has held the target range at 3½ to 3¾% since the start of the year, close to its estimate of neutral, so rate policy is no longer a one-way source of shocks. The next decision is <b>December 9</b>. Fed days matter to this trade through the switch: a hawkish surprise that drags bonds, credit and the dollar together raises cross-asset correlation, which is exactly when the strategy stands aside. (Tested on its own, a Fed-surprise switch did not help; see Method.)</p>
-<p><b>The November tech selloff.</b> Realized S&amp;P vol (<b id="m_rv">…</b>) is currently above the VIX (<b id="m_vix">…</b>). Recent days have been more volatile than options priced, the classic losing stretch for a short-vol book. The correlation percentile is <b id="m_dep">…</b>, so the switch is <b id="m_sw">…</b>. A selloff that stays inside equities (AI names, semis) without spilling into credit and rates keeps correlation low, and the switch then lets the strategy keep selling into it.</p>
+<p><b>The November tech selloff.</b> Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. <span id="m_sent"></span> The correlation percentile is <b id="m_dep">…</b>, so the switch is <b id="m_sw">…</b>. A selloff that stays inside equities (AI names, semis) without spilling into credit and rates keeps correlation low, and the switch then lets the strategy keep selling into it.</p>
 <p><b>What would break it.</b> A broad risk-off, where credit spreads widen with equities falling and the dollar jumping, pushes correlation up and turns the switch off, which is the design working. The real danger is a crash that starts inside one asset class before correlation reacts: the switch lags by days, and a delta-hedged short straddle loses on gamma during that gap. That is why position size and the losing-streak rule matter more than the switch.</p>
 <p><b>Financing.</b> Margin on a short straddle is roughly 20% of the notional (about <b id="m_margin">…</b> per SPY straddle). That collateral earns T-bill interest, so lower rates trim the trade's total return but not its edge.</p>
 </section>
 
-<section class="page" id="method" data-title="Method and data">
+<section class="page" id="pg-method" data-title="Method and data">
 <h2>Data</h2>
 <table>
 <tr><th>Series</th><th>FRED id</th><th>Used for</th></tr>
@@ -134,8 +134,8 @@ python3 final-thesis/src/tracker.py      # fetches FRED, writes final-thesis/tra
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script>
 const pages=[...document.querySelectorAll('.page')],nav=document.getElementById('nav');
-pages.forEach(p=>{const a=document.createElement('a');a.href='#'+p.id;a.textContent=p.dataset.title;nav.appendChild(a)});
-function show(){const id=(location.hash||'#thesis').slice(1);pages.forEach(p=>p.classList.toggle('on',p.id===id));
+pages.forEach(p=>{const a=document.createElement('a');a.href='#'+p.id.slice(3);a.textContent=p.dataset.title;nav.appendChild(a)});
+function show(){const id=(location.hash||'#thesis').slice(1);pages.forEach(p=>p.classList.toggle('on',p.id==='pg-'+id));
   nav.querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id));window.scrollTo(0,0)}
 addEventListener('hashchange',show);show();
 const $=id=>document.getElementById(id),set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
@@ -150,7 +150,7 @@ fetch('tracker.json?t='+Date.now()).then(r=>r.json()).then(D=>{
   const cards=[['VIX (implied)',N.vix.toFixed(1)],['Realized vol, last month',N.rv_trail.toFixed(1)],['Implied minus realized',(N.vrp_trail>0?'+':'')+N.vrp_trail.toFixed(1)],
     ['Correlation percentile',pct(N.dep_pct_1y)],['Switch',N.switch],['Next Fed decision',N.next_fomc||'n/a']];
   $('cards').innerHTML=cards.map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
-  set('m_rv',N.rv_trail.toFixed(1));set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_sw',N.switch);set('m_margin',usd(D.margin_per_straddle));
+  set('m_rv',N.rv_trail.toFixed(1));set('m_sent',N.rv_trail>N.vix?'Recent days have been more volatile than options price, the classic losing stretch for a short-vol book.':'Options are pricing more movement than recent days delivered, which is the setting the trade is built for.');set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_sw',N.switch);set('m_margin',usd(D.margin_per_straddle));
   set('x_n',E.n_surprise);set('x_fed',P.fed_switch.sharpe);set('x_all',P.always.sharpe);set('x_j1',(E.dep_jump_surprise>0?'+':'')+E.dep_jump_surprise.toFixed(3));set('x_j2',(E.dep_jump_quiet_fomc>0?'+':'')+E.dep_jump_quiet_fomc.toFixed(3));
   // wrong-if
   $('wtable').innerHTML+=D.wrong_if.map(w=>`<tr><td>${w.rule}</td><td class="n">${w.value}</td><td class="n">${w.threshold}</td><td class="${w.tripped?'no':'ok'}">${w.tripped?'tripped':'holding'}</td></tr>`).join('');

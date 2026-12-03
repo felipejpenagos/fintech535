@@ -276,7 +276,7 @@ def build(d):
     m = variants["dep_regime"].dropna()
     sd = m.std()
     wrong = [
-        dict(rule="Premium gone: average VRP over the last 6 months (126 days, last known) below 0",
+        dict(rule="Premium gone: average premium earned (VIX minus next-month realized) over the last 6 months below 0",
              value=round(float(recent.mean()), 2), threshold="< 0", tripped=bool(recent.mean() < 0)),
         dict(rule="Switch useless: over the last 3 years, the premium in high-correlation regimes is not lower than in normal ones",
              value=f"{d.loc[k & hi_dep & three_y, 'vrp'].mean():.2f} vs {d.loc[k & ~hi_dep & three_y, 'vrp'].mean():.2f}",

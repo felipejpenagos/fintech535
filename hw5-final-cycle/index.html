@@ -37,7 +37,7 @@ td.n,th.n{text-align:right}
   <nav id="nav"></nav>
 </div>
 
-<section class="page" id="summary" data-title="Summary">
+<section class="page" id="pg-summary" data-title="Summary">
 <h2>What this is</h2>
 <p>Every night a GitHub Action runs <code>wheel_algo.py</code>. It reads the prices Sanji pushes into this repo,
 the book Sanji writes back, and live option quotes from LSEG. It decides the next session's trade and writes it to
@@ -49,7 +49,7 @@ the book Sanji writes back, and live option quotes from LSEG. It decides the nex
 <div class="note">An empty order book (<code>[]</code>) is a real decision: on nights when options are cheap, the algorithm sells nothing.</div>
 </section>
 
-<section class="page" id="thesis" data-title="Thesis">
+<section class="page" id="pg-thesis" data-title="Thesis">
 <h2>Why sell options</h2>
 <p>An option is insurance on the stock. Sellers usually charge more than the moves turn out to be worth:
 <b>implied volatility (IV), the move priced in, tends to exceed realized volatility (RV), the move that happens.</b>
@@ -65,7 +65,7 @@ So before each sale it compares tonight's at-the-money IV with the stock's last 
 </ul>
 </section>
 
-<section class="page" id="algorithm" data-title="Algorithm">
+<section class="page" id="pg-algorithm" data-title="Algorithm">
 <h2>Inputs → orders</h2>
 <table>
 <tr><th>Book at the close</th><th>IV vs RV</th><th>Order for the next session</th></tr>
@@ -93,7 +93,7 @@ ln(S/K) = d1·σ√T − (r − q + σ²/2)·T      →   pct = (K/S − 1) × 1
 <p>Limit at mid follows the spec's own wheel example. One contract, since Sanji does not check buying power.</p>
 </section>
 
-<section class="page" id="backtest" data-title="Backtest">
+<section class="page" id="pg-backtest" data-title="Backtest">
 <h2>Does the filter help? Replaying HW4</h2>
 <p>The HW4 wheel engine was rerun on the same cached LSEG data (AAPL and MP, Nov 2025 to Oct 2026, weekly 30-delta options),
 unchanged except for the gate. "Filter on puts" gates only the put sales; "filter on puts and calls" gates both.</p>
@@ -110,7 +110,7 @@ unchanged except for the gate. "Filter on puts" gates only the put sales; "filte
 <div class="chart"><canvas id="c_mp"></canvas></div>
 </section>
 
-<section class="page" id="verification" data-title="Verification">
+<section class="page" id="pg-verification" data-title="Verification">
 <h2>How I know it works</h2>
 <table>
 <tr><th>Check</th><th>What it does</th><th>Result</th></tr>
@@ -127,7 +127,7 @@ unchanged except for the gate. "Filter on puts" gates only the put sales; "filte
 </ul>
 </section>
 
-<section class="page" id="orders" data-title="Open orders">
+<section class="page" id="pg-orders" data-title="Open orders">
 <h2>Current <code>mkt/open_orders.json</code></h2>
 <p>Loaded live from the repo.</p>
 <pre id="oo">loading…</pre>
@@ -135,7 +135,7 @@ unchanged except for the gate. "Filter on puts" gates only the put sales; "filte
 <pre id="st">loading…</pre>
 </section>
 
-<section class="page" id="pipeline" data-title="Pipeline">
+<section class="page" id="pg-pipeline" data-title="Pipeline">
 <h2>One night</h2>
 <table>
 <tr><th>When (ET)</th><th>What happens</th></tr>
@@ -170,8 +170,8 @@ python3 wheel_algo.py                               # add the LSEG_* env vars fo
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script>
 const pages=[...document.querySelectorAll('.page')],nav=document.getElementById('nav');
-pages.forEach(p=>{const a=document.createElement('a');a.href='#'+p.id;a.textContent=p.dataset.title;nav.appendChild(a)});
-function show(){const id=(location.hash||'#summary').slice(1);pages.forEach(p=>p.classList.toggle('on',p.id===id));
+pages.forEach(p=>{const a=document.createElement('a');a.href='#'+p.id.slice(3);a.textContent=p.dataset.title;nav.appendChild(a)});
+function show(){const id=(location.hash||'#summary').slice(1);pages.forEach(p=>p.classList.toggle('on',p.id==='pg-'+id));
   nav.querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.hash==='#'+id));window.scrollTo(0,0)}
 addEventListener('hashchange',show);show();
 const bust='?t='+Date.now(),pc=v=>v==null?'n/a':(100*v).toFixed(0)+'%';
