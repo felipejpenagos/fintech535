@@ -54,4 +54,8 @@ ok(LQ.replay_leg(pd.DataFrame({"BID": [0.0], "ASK": [0.1]}, index=d[:1]), spot, 
 q3 = pd.DataFrame({"BID": 9.8, "ASK": 10.2}, index=d)
 sb, sa = LQ.replay_leg(q3, spot, d[0], d[-1], 500.0, "C"), LQ.replay_leg(q3, spot, d[0], d[-1], 500.0, "C", "ask")
 ok(abs((sa.iloc[-1] - sb.iloc[-1]) - 40.0) < 1e-6, "buying at the ask costs the full spread vs selling at the bid ($0.40 x 100)")
+rng2 = np.random.default_rng(1); idx = pd.period_range("2024-01", periods=24, freq="M")
+w = LQ.bucket_weights({"SPY": pd.Series(rng2.normal(0, .01, 24), idx), "QQQ": pd.Series(rng2.normal(0, .01, 24), idx), "IWM": pd.Series(rng2.normal(0, .02, 24), idx)})
+ok(abs(sum(w.values()) - 1) < 1e-3 and abs(w["SPY"] - w["QQQ"]) < 1e-9, "bucket weights sum to 1; SPY and QQQ split the large-cap bucket")
+ok(w["IWM"] < w["SPY"] + w["QQQ"], "the riskier bucket gets less weight")
 print("all live-quote checks passed" if not FAILS else f"{len(FAILS)} FAILED"); sys.exit(1 if FAILS else 0)

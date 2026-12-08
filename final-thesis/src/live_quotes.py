@@ -68,21 +68,21 @@ def bs(S, K, T, v, cp, r=R, q=Q):
     return K * math.exp(-r * T) * N_(-d2) - S * math.exp(-q * T) * N_(-d1), -math.exp(-q * T) * N_(-d1)
 
 
-def implied_vol(price, S, K, T, cp):
+def implied_vol(price, S, K, T, cp, q=Q):
     intrinsic = max(S - K, 0.0) if cp == "C" else max(K - S, 0.0)
     if not np.isfinite(price) or T <= 0 or price <= intrinsic * 0.999:
         return np.nan
     lo, hi = 0.01, 3.0
     for _ in range(60):
         mid = (lo + hi) / 2
-        if bs(S, K, T, mid, cp)[0] > price:
+        if bs(S, K, T, mid, cp, q=q)[0] > price:
             hi = mid
         else:
             lo = mid
     return (lo + hi) / 2
 
 
-def replay_leg(quotes, spot, entry, expiry, K, cp, price="bid"):
+def replay_leg(quotes, spot, entry, expiry, K, cp, price="bid", q=Q):
     """Daily P&L-to-date of one short contract (100 shares), delta-hedged at each close.
 
     quotes: DataFrame indexed by date with BID, ASK for this contract (entry .. today)
@@ -96,28 +96,28 @@ def replay_leg(quotes, spot, entry, expiry, K, cp, price="bid"):
     if not (np.isfinite(bid) and np.isfinite(ask) and bid > 0 and ask >= bid):
         return None
     mid0 = (bid + ask) / 2
-    vol = implied_vol(mid0, spot[entry], K, (expiry - entry).days / 365, cp)
+    vol = implied_vol(mid0, spot[entry], K, (expiry - entry).days / 365, cp, q)
     if not np.isfinite(vol):
         return None
     cash, hedge, prev, out = (bid if price == "bid" else ask) * 100, 0.0, None, {}
     for t in days:
         S = spot[t]
         if prev is not None:
-            cash += hedge * spot[prev] * Q / 252                  # dividends on the hedge shares
+            cash += hedge * spot[prev] * q / 252                  # dividends on the hedge shares
         T = (expiry - t).days / 365
         if t >= expiry:                                          # expiry: settle at intrinsic, close the hedge
             payoff = (max(S - K, 0.0) if cp == "C" else max(K - S, 0.0)) * 100
             out[t] = cash + hedge * S - payoff
             break
-        q = quotes.loc[t] if t in quotes.index else None
-        if q is not None and np.isfinite(q["BID"]) and np.isfinite(q["ASK"]) and q["BID"] > 0 and q["ASK"] >= q["BID"]:
-            mid = (q["BID"] + q["ASK"]) / 2
-            v_new = implied_vol(mid, S, K, T, cp)
+        qt = quotes.loc[t] if t in quotes.index else None
+        if qt is not None and np.isfinite(qt["BID"]) and np.isfinite(qt["ASK"]) and qt["BID"] > 0 and qt["ASK"] >= qt["BID"]:
+            mid = (qt["BID"] + qt["ASK"]) / 2
+            v_new = implied_vol(mid, S, K, T, cp, q)
             if np.isfinite(v_new):
                 vol = v_new
         else:
-            mid = bs(S, K, T, vol, cp)[0]                          # no quote today: mark at yesterday's vol
-        target = bs(S, K, T, vol, cp)[1] * 100                     # short option -> hold +delta x 100 shares
+            mid = bs(S, K, T, vol, cp, q=q)[0]                     # no quote today: mark at yesterday's vol
+        target = bs(S, K, T, vol, cp, q=q)[1] * 100                # short option -> hold +delta x 100 shares
         cash -= (target - hedge) * S + abs(target - hedge) * HEDGE_COST
         hedge = target
         out[t] = cash + hedge * S - mid * 100                     # mark to market
@@ -232,60 +232,65 @@ def bars(ric, start, end, fields=None, tries=4):
     return None
 
 
-def main():
-    from rics import build_ric
-    today = pd.Timestamp(dt.date.today())
-    s = open_session()
-    start = today - pd.Timedelta(days=int(3.4 * 365))
-    spy = bars("SPY", start - pd.Timedelta(days=320), today, ["TRDPRC_1"])["TRDPRC_1"].dropna()   # 200-day average needs history
-    ivb = bars("SPXATMIV.U", start - pd.Timedelta(days=500), today, ["30D_A_IM_C", "30D_A_IM_P"])
-    atm = ivb[["30D_A_IM_C", "30D_A_IM_P"]].mean(axis=1)
-    cor = bars(".COR1M", start - pd.Timedelta(days=500), today, ["TRDPRC_1"])["TRDPRC_1"]
-    cor_pct = cor.rolling(252, min_periods=120).apply(pct_rank, raw=True).shift(1)
-    vix = bars(".VIX", start - pd.Timedelta(days=60), today, ["TRDPRC_1"])["TRDPRC_1"]
-    spike = (vix >= vix.rolling(21).max() - 1e-9).shift(1).fillna(False)      # VIX closed at a fresh 1-month high yesterday
-    trend = (spy > spy.rolling(200).mean()).shift(1).fillna(False)              # SPY above its 200-day average yesterday
-    zcor = (2 * cor_pct).clip(0, 2)
-    size = sizing(atm)
-    tracker = json.loads(TRACKER.read_text())
-    on, on_next = switch_series(tracker)
+SLEEVES = {   # name: (underlying RICs to try, ATM implied vol RIC, dividend yield, option root)
+    "SPY": (["SPY"], "SPXATMIV.U", 0.013, "SPY"),
+    "QQQ": (["QQQ.O", "QQQ"], "QQQATMIV.U", 0.006, "QQQ"),
+    "IWM": (["IWM", "IWM.P"], "IWMATMIV.U", 0.013, "IWM"),
+}
+BUCKETS = {"SPY": "large", "QQQ": "large", "IWM": "small"}   # SPY and QQQ crash together: one risk bucket
 
-    fridays = candidates(spy.index, today - pd.Timedelta(days=3 * 365), today)
-    live_c = daily_candidates(spy.index, pd.Timestamp(QUOTE_INCEPTION), today)
+
+def run_sleeve(name, shared, today, start, prev_out):
+    """Replay one underlying: Friday trades over three years (rolling check) and daily trades since inception (live)."""
+    from rics import build_ric
+    rics, iv_ric, qy, root = SLEEVES[name]
+    und = None
+    for r in rics:
+        b = bars(r, start - pd.Timedelta(days=320), today, ["TRDPRC_1"])
+        if b is not None and "TRDPRC_1" in b and b["TRDPRC_1"].notna().sum() > 300:
+            und = b["TRDPRC_1"].dropna()
+            break
+    ivb = bars(iv_ric, start - pd.Timedelta(days=500), today, ["30D_A_IM_C", "30D_A_IM_P"])
+    if und is None or ivb is None:
+        print(f"{name}: no underlying or implied-vol history, skipped")
+        return None
+    atm = ivb[["30D_A_IM_C", "30D_A_IM_P"]].mean(axis=1)
+    size = sizing(atm)
+    trend = (und > und.rolling(200).mean()).shift(1).fillna(False)              # above its own 200-day average yesterday
+    on, on_next, spike, zcor, cor_pct = shared["on"], shared["on_next"], shared["spike"], shared["zcor"], shared["cor_pct"]
+
+    fridays = candidates(und.index, today - pd.Timedelta(days=3 * 365), today)
+    live_c = daily_candidates(und.index, pd.Timestamp(QUOTE_INCEPTION), today)
     seen = {e for e, _ in fridays}
     cands = fridays + [c for c in live_c if c[0] not in seen]
     fri_set, live_set = seen, {e for e, _ in live_c}
 
-    # settled trades are final: reuse their derived P&L from the last run instead of re-requesting LSEG history
-    # (keeps the nightly load to the 4-5 open trades; LSEG has a daily request quota)
-    cache = {}
-    try:
-        cache = {row["entry"]: row for row in json.loads(OUT.read_text()).get("settled", [])}
-    except Exception:
-        pass
+    # settled trades are final: reuse their derived P&L instead of re-requesting LSEG history
+    key = "settled" if name == "SPY" else f"settled_{name}"
+    cache = {row["entry"]: row for row in (prev_out.get(key) or [])}
     todo = [c for c in cands if str(c[0].date()) not in cache or "pnl_long" not in cache[str(c[0].date())]]
 
     def job(c):
         """Sell the listed strike nearest to the close that has entry-day quotes for both legs.
         After a big move the exact at-the-money strike is often listed only the next day."""
         entry, expiry = c
-        S0 = spy[entry]
+        S0 = und[entry]
         k0 = float(round(S0))
         strikes = sorted({k0 + d for d in range(-5, 6)}, key=lambda k: (abs(k - S0), k))
         for ex in (expiry, expiry - pd.Timedelta(days=1)):                        # holiday Friday -> Thursday
             for K in strikes:
-                qc = bars(build_ric("SPY", ex.date(), K, "C", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
+                qc = bars(build_ric(root, ex.date(), K, "C", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
                 if qc is None:
                     if K == strikes[0]:
                         break                                                   # expiry not listed: try the other expiry
                     continue
                 if entry not in qc.index:
                     continue                                                    # strike listed later: try the next nearest
-                qp = bars(build_ric("SPY", ex.date(), K, "P", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
+                qp = bars(build_ric(root, ex.date(), K, "P", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
                 if qp is None or entry not in qp.index:
                     continue
-                lc, lp = replay_leg(qc, spy, entry, ex, K, "C"), replay_leg(qp, spy, entry, ex, K, "P")
-                ac, ap = replay_leg(qc, spy, entry, ex, K, "C", "ask"), replay_leg(qp, spy, entry, ex, K, "P", "ask")
+                lc, lp = replay_leg(qc, und, entry, ex, K, "C", q=qy), replay_leg(qp, und, entry, ex, K, "P", q=qy)
+                ac, ap = replay_leg(qc, und, entry, ex, K, "C", "ask", qy), replay_leg(qp, und, entry, ex, K, "P", "ask", qy)
                 if lc is not None and lp is not None:
                     long_ = -(ac.add(ap)) if ac is not None and ap is not None else None
                     return entry, ex, K, lc.add(lp), long_
@@ -293,13 +298,10 @@ def main():
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         res = [r for r in pool.map(job, todo) if r is not None]
-    s.close()
-    print(f"live entries {len(live_c)}; candidates {len(cands)}, cached {len(cands) - len(todo)}, requested {len(todo)}, replayed {len(res)}, request outcomes {ERRORS}")
+    print(f"{name}: live entries {len(live_c)}; candidates {len(cands)}, cached {len(cands) - len(todo)}, requested {len(todo)}, replayed {len(res)}")
     for row in cache.values():                                   # cached trades back in as fixed paths
         e = pd.Timestamp(row["entry"])
-        if e < today - pd.Timedelta(days=3 * 365 + 40):
-            continue
-        if "pnl_long" not in row or any(r[0] == e for r in res):
+        if e < today - pd.Timedelta(days=3 * 365 + 40) or "pnl_long" not in row or any(r[0] == e for r in res):
             continue
         path = pd.Series(row["path"]) if row.get("path") else pd.Series({row["expiry"]: row["pnl"]})
         lpath = pd.Series(row["path_long"]) if row.get("path_long") else pd.Series({row["expiry"]: row["pnl_long"]})
@@ -309,33 +311,30 @@ def main():
     rows, paths = [], {}
     S0s = {pd.Timestamp(r["entry"]): r["S0"] for r in cache.values()}
     for entry, expiry, K, path, lpath in res:
-        S0 = S0s.get(entry, spy.get(entry, np.nan))
+        S0 = S0s.get(entry, und.get(entry, np.nan))
         sw = bool(on.get(entry, on_next)) if entry <= on.index[-1] else on_next
         z = float(size.get(entry, np.nan)) if np.isfinite(size.get(entry, np.nan)) else 1.0
         cp_ = cor_pct.get(entry, np.nan)
         tu = bool(trend.get(entry, False)); zc = float(zcor.get(entry, np.nan)) if np.isfinite(zcor.get(entry, np.nan)) else 1.0
-        done = bool(expiry <= spy.index[-1])
+        done = bool(expiry <= und.index[-1])
         final = float(path.iloc[-1]) / (S0 * 100)
         sp = bool(spike.get(entry, False)) and lpath is not None
         lfinal = float(lpath.iloc[-1]) / (S0 * 100) if lpath is not None else np.nan
         rows.append(dict(entry=entry, expiry=expiry, K=K, S0=S0, switch=sw, size=round(z, 3), cor_pct=cp_, done=done,
-                         fri=entry in fri_set, live=entry in live_set,
-                         spike=sp, trend=tu, always=final, long=lfinal,
+                         fri=entry in fri_set, live=entry in live_set, spike=sp, trend=tu, always=final, long=lfinal,
                          thesis=lfinal if sp else (final * z * zc if (sw and tu) else 0.0),
                          v3=lfinal if sp else (final * z if sw else 0.0)))
         paths[entry] = (path / (S0 * 100), z, sw, cp_, (lpath / (S0 * 100)) if lpath is not None else None, sp, tu, zc)
+    if not rows:
+        return None
     df = pd.DataFrame(rows).set_index("entry").sort_index()
-
-    # trailing 3 years, completed candidates only: re-scored nightly
     comp = df[df.done & df.fri]
     trailing = {k: summarize(comp, k) for k in ("always", "thesis", "v3")}
-    cum = {k: [round(float(v) * 100, 3) for v in (comp[k].groupby(comp.index.to_period("M")).sum() / 4).cumsum()] for k in ("always", "thesis", "v3")}
-    months = [str(p) for p in (comp["always"].groupby(comp.index.to_period("M")).sum()).index]
+    monthly = {k: comp[k].groupby(comp.index.to_period("M")).sum() / 4 for k in ("always", "thesis", "v3")}
 
-    # live record since inception: daily P&L to date of every entry taken, summed (fraction of notional, ~1 straddle open = 1/4 per entry)
     live = {}
     for rule in ("thesis", "always", "v3"):
-        daily = pd.Series(0.0, index=spy.loc[QUOTE_INCEPTION:].index)
+        daily = pd.Series(0.0, index=und.loc[QUOTE_INCEPTION:].index)
         taken = []
         for entry, (pth, z, sw, cp_, lpth, sp, tu, zc) in sorted(paths.items()):
             if entry not in live_set:
@@ -355,9 +354,64 @@ def main():
             if take:
                 daily = daily.add((use * zz / LIVE_OPEN).reindex(daily.index).ffill().fillna(0.0), fill_value=0.0)
         live[rule] = dict(entries=taken, dates=[str(d.date()) for d in daily.index], cum_bp=[round(float(v) * 1e4, 2) for v in daily])
-    missing_live = sorted(str(e.date()) for e in live_set if e not in paths)
 
-    # falsification tests on real quotes, thresholds calibrated to a ~5% false-alarm rate
+    settled = []
+    for entry, (pth, z, sw, cp_, lpth, sp, tu, zc) in paths.items():
+        if df.loc[entry, "done"] and lpth is not None:
+            keep_path = entry in live_set
+            settled.append(dict(entry=str(entry.date()), expiry=str(df.loc[entry, "expiry"].date()), K=float(df.loc[entry, "K"]),
+                                S0=round(float(df.loc[entry, "S0"]), 2), pnl=round(float(pth.iloc[-1]), 6), pnl_long=round(float(lpth.iloc[-1]), 6),
+                                path={str(k.date()): round(float(v), 6) for k, v in pth.items()} if keep_path else None,
+                                path_long={str(k.date()): round(float(v), 6) for k, v in lpth.items()} if keep_path else None))
+    return dict(name=name, und=und, df=df, comp=comp, trailing=trailing, monthly=monthly, live=live,
+                settled=sorted(settled, key=lambda r: r["entry"]), live_set=live_set,
+                next_trend="UP" if und.iloc[-1] > und.iloc[-200:].mean() else "DOWN",
+                next_size=round(float(size.iloc[-1]) if np.isfinite(size.iloc[-1]) else 1.0, 2),
+                counts=dict(candidates=len(cands), replayed=len(res), settled=int(df.done.sum()), live_entries=len(live_set),
+                            live_missing=sorted(str(e.date()) for e in live_set if e not in paths)))
+
+
+def bucket_weights(monthly):
+    """Equal risk between buckets (large caps, small caps); equal split inside a bucket. Trailing volatility only."""
+    names = list(monthly)
+    buckets = {}
+    for n in names:
+        buckets.setdefault(BUCKETS.get(n, n), []).append(n)
+    inv = {}
+    for bk, ns in buckets.items():
+        m = pd.concat([monthly[n] for n in ns], axis=1).mean(axis=1)
+        sd = float(m.iloc[-36:].std()) if len(m) >= 12 else np.nan
+        inv[bk] = 1 / sd if sd and np.isfinite(sd) and sd > 0 else 0.0
+    tot = sum(inv.values()) or 1.0
+    return {n: round(inv[BUCKETS.get(n, n)] / tot / len(buckets[BUCKETS.get(n, n)]), 4) for n in names}
+
+
+def main():
+    today = pd.Timestamp(dt.date.today())
+    s = open_session()
+    start = today - pd.Timedelta(days=int(3.4 * 365))
+    cor = bars(".COR1M", start - pd.Timedelta(days=500), today, ["TRDPRC_1"])["TRDPRC_1"]
+    cor_pct = cor.rolling(252, min_periods=120).apply(pct_rank, raw=True).shift(1)
+    vix = bars(".VIX", start - pd.Timedelta(days=60), today, ["TRDPRC_1"])["TRDPRC_1"]
+    tracker = json.loads(TRACKER.read_text())
+    on, on_next = switch_series(tracker)
+    shared = dict(on=on, on_next=on_next, cor_pct=cor_pct, zcor=(2 * cor_pct).clip(0, 2),
+                  spike=(vix >= vix.rolling(21).max() - 1e-9).shift(1).fillna(False))   # VIX closed at a fresh 1-month high yesterday
+    try:
+        prev_out = json.loads(OUT.read_text())
+    except Exception:
+        prev_out = {}
+    sl = {}
+    for name in SLEEVES:
+        r = run_sleeve(name, shared, today, start, prev_out)
+        if r is not None:
+            sl[name] = r
+    s.close()
+    print(f"request outcomes {ERRORS}")
+    S = sl["SPY"]
+    comp, live, spy = S["comp"], S["live"], S["und"]
+
+    # falsification tests (SPY sleeve, the thesis instrument), thresholds calibrated to a ~5% false-alarm rate
     last3y = comp[comp.index >= today - pd.Timedelta(weeks=156)]
     kept, skipped = last3y[last3y.switch]["always"], last3y[~last3y.switch]["always"]
     lc = pd.Series(live["thesis"]["cum_bp"], index=pd.to_datetime(live["thesis"]["dates"]), dtype=float) / 1e4
@@ -373,22 +427,43 @@ def main():
         dict(rule="Losing streak: live record over the last 3 months (thesis rule, ~1 straddle open)",
              value=f"{last3m * 1e4:+.1f} bp", threshold=f"< {LOSING_STREAK * 1e4:.0f} bp", tripped=bool(last3m < LOSING_STREAK)),
     ]
-    settled = []
-    for entry, (pth, z, sw, cp_, lpth, sp, tu, zc) in paths.items():
-        if df.loc[entry, "done"] and lpth is not None:
-            keep_path = entry in live_set
-            settled.append(dict(entry=str(entry.date()), expiry=str(df.loc[entry, "expiry"].date()), K=float(df.loc[entry, "K"]),
-                                S0=round(float(df.loc[entry, "S0"]), 2), pnl=round(float(pth.iloc[-1]), 6), pnl_long=round(float(lpth.iloc[-1]), 6),
-                                path={str(k.date()): round(float(v), 6) for k, v in pth.items()} if keep_path else None,
-                                path_long={str(k.date()): round(float(v), 6) for k, v in lpth.items()} if keep_path else None))
-    out = dict(asof=str(spy.index[-1].date()), inception=QUOTE_INCEPTION, next_spike=bool(vix.iloc[-1] >= vix.iloc[-21:].max() - 1e-9),
-               next_trend="UP" if spy.iloc[-1] > spy.iloc[-200:].mean() else "DOWN",
-               next_cor_size=round(float(min(2.0, max(0.0, 2 * cor.rolling(252, min_periods=120).apply(pct_rank, raw=True).iloc[-1]))), 2), settled=sorted(settled, key=lambda r: r["entry"]), next_entry_switch="ON" if on_next else "OFF",
-               next_size=round(float(sizing(atm).iloc[-1]) if np.isfinite(sizing(atm).iloc[-1]) else 1.0, 2),  # variance part; x next_cor_size
-               live=live, trailing=trailing, trailing_months=months, trailing_cum_pct=cum, wrong_if=wrong,
-               counts=dict(candidates=len(cands), replayed=len(res), settled=int(df.done.sum()), live_entries=len(live_set), live_missing=missing_live))
+
+    # portfolio of sleeves: bucket risk weights from the trailing three years of thesis-rule P&L
+    w = bucket_weights({n: r["monthly"]["thesis"] for n, r in sl.items()})
+    M = pd.DataFrame({n: r["monthly"]["thesis"] for n, r in sl.items()}).dropna()
+    wr = []                                                     # weights for each month from the months before it only
+    for i in range(len(M)):
+        hist = M.iloc[max(0, i - 36):i]
+        wr.append(bucket_weights({n: hist[n] for n in M.columns}) if len(hist) >= 12 else None)
+    pm = pd.Series([sum(wi[n] * M.iloc[i][n] for n in M.columns) if wi else np.nan for i, wi in enumerate(wr)], index=M.index).dropna()
+    p_tr = dict(sharpe=round(float(pm.mean() / pm.std() * math.sqrt(12)), 2) if pm.std() > 0 else None,
+                ann_ret_pct=round(float(pm.mean() * 12 * 100), 2), ann_vol_pct=round(float(pm.std() * math.sqrt(12) * 100), 2),
+                maxdd_pct=round(float((pm.cumsum() - pm.cumsum().cummax()).min() * 100), 2))
+    ldates = live["thesis"]["dates"]
+    pl = sum(w[n] * pd.Series(sl[n]["live"]["thesis"]["cum_bp"], index=sl[n]["live"]["thesis"]["dates"]).reindex(ldates).ffill().fillna(0.0) for n in sl)
+    corr = pd.DataFrame({n: r["monthly"]["thesis"] for n, r in sl.items()}).dropna().corr().round(2)
+
+    months = [str(p) for p in comp["always"].groupby(comp.index.to_period("M")).sum().index]
+    out = dict(asof=str(spy.index[-1].date()), inception=QUOTE_INCEPTION,
+               next_spike=bool(vix.iloc[-1] >= vix.iloc[-21:].max() - 1e-9), next_trend=S["next_trend"],
+               next_cor_size=round(float(min(2.0, max(0.0, 2 * cor.rolling(252, min_periods=120).apply(pct_rank, raw=True).iloc[-1]))), 2),
+               next_entry_switch="ON" if on_next else "OFF", next_size=S["next_size"],   # variance part; x next_cor_size
+               settled=S["settled"], live=live, trailing=S["trailing"], trailing_months=months,
+               trailing_cum_pct={k: [round(float(v) * 100, 3) for v in S["monthly"][k].cumsum()] for k in ("always", "thesis", "v3")},
+               wrong_if=wrong, counts=S["counts"],
+               sleeves={n: dict(trailing=r["trailing"], next_trend=r["next_trend"], next_size=r["next_size"], counts=r["counts"],
+                                live_thesis_cum_bp=r["live"]["thesis"]["cum_bp"], live_dates=r["live"]["thesis"]["dates"],
+                                entries=r["live"]["thesis"]["entries"][-10:])
+                        for n, r in sl.items()},
+               portfolio=dict(weights=w, buckets=BUCKETS, trailing=p_tr, months=[str(p) for p in pm.index],
+                              cum_pct=[round(float(v) * 100, 3) for v in pm.cumsum()],
+                              live_dates=ldates, live_cum_bp=[round(float(v), 2) for v in pl], corr=corr.to_dict()))
+    for n, r in sl.items():
+        if n != "SPY":
+            out[f"settled_{n}"] = r["settled"]
     OUT.write_text(json.dumps(out, separators=(",", ":")))
-    print(json.dumps(dict(trailing=trailing, wrong=[(w["rule"][:30], w["value"], w["tripped"]) for w in wrong], counts=out["counts"]), indent=1))
+    print(json.dumps(dict(sleeves={n: r["trailing"]["thesis"] for n, r in sl.items()}, portfolio=p_tr, weights=w,
+                          wrong=[(x["rule"][:30], x["value"], x["tripped"]) for x in wrong]), indent=1, default=str))
 
 
 if __name__ == "__main__":
