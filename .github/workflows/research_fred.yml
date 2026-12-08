@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["research/fred_pull.py", ".github/workflows/research_fred.yml"]
+    paths: [".github/workflows/research_fred.yml"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   fred:
@@ -27,10 +27,10 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -salt -in data.tgz -out data.enc -pass file:k
           openssl pkeyutl -encrypt -pubin -inkey research/lseg/pub.pem -in k -out k.enc
           rm -rf k data.tgz research/data
-      - uses: actions/upload-artifact@v4
-        with:
-          name: research-fred
-          path: |
-            data.enc
-            k.enc
-          retention-days: 3
+      - name: Hand the encrypted bundle over on a temporary branch (deleted right after download)
+        run: |
+          mkdir -p /tmp/out && mv data.enc /tmp/out/fred.enc && mv k.enc /tmp/out/fred.k.enc
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan rd-fred && git rm -rq --cached . && git clean -fdxq
+          cp /tmp/out/* . && git add fred.enc fred.k.enc && git commit -qm "encrypted research bundle (temporary)"
+          git push -qf origin rd-fred
