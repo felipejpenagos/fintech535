@@ -229,6 +229,20 @@ flowchart LR
 <p class="source" id="s_src">Source: LSEG; FRED; author calculations.</p>
 <p>It was found after the main protocol, so it counts as one more trial. It is adopted because it is consistent everywhere it can be checked (design years, test years, both halves of the real-quote sample), follows a published mechanism, and is one line of logic rather than a fitted model.</p>
 
+<h3>Finding 11 · What actually drives the P&amp;L</h3>
+<p>Regressing each trade's P&amp;L on the S&amp;P's return over the same weeks, with separate slopes for up and down markets, splits it into a premium and a market exposure that needs no hedging model:</p>
+<div class="fig-title"><b>Table 11</b> · P&amp;L per trade (bp) = alpha + up-slope × return + extra down-slope × min(return, 0)</div>
+<div style="overflow-x:auto"><table id="t_alpha"></table></div>
+<p class="source">Real quotes 2015–2026; Newey–West t-stats. Slopes in bp of notional per unit of S&amp;P return over the trade.</p>
+<p><b>The trade sells downside protection.</b> With the market flat or up it earns about 40 bp a trade (t = 5.6), and its sensitivity to rising markets is near zero; in falling markets it loses about 27 bp for every 1% the index drops. The premium is real and strong; the average is thin because crashes take most of it back. Two consequences:</p>
+<ul>
+<li><b>It cannot be hedged away with stock.</b> A minimum-variance hedge (Hull and White, 2017), using the measured link between the S&amp;P and implied vol (1% down ≈ +1.2 vol points, R² 0.61), cuts the noise per trade by 20% and the correlation with the S&amp;P from <span id="d_c1">…</span> to <span id="d_c2">…</span>, but the Sharpe falls from <span id="d_s1">…</span> to <span id="d_s2">…</span>: a straight-line hedge of a one-sided risk just pays away the market's upward drift.</li>
+<li><b>Volatility forecasts do not help.</b> Implied vol already forecasts next month's variance better than time-series models, so a forecast premium does not predict the trade's P&amp;L (t = <span id="d_ft">…</span>):</li>
+</ul>
+<div class="fig-title"><b>Table 12</b> · Out-of-sample R² for next-month S&amp;P variance, 2008–2026</div>
+<table id="t_fc"></table>
+<p>So the levers that remain are the ones that predict or diversify <i>crashes</i>: the correlation switch, the spike rule, and markets whose crashes do not line up with the S&amp;P's.</p>
+
 <h3>Hypotheses</h3>
 <div class="hyp"><h3><span>H1 · There is a premium to sell</span><span class="badge b-good">supported, mostly in the puts</span></h3>
 <p style="margin:0">VIX minus realized: +3.5 vol points, positive 83% of the time. At the money: +0.2, positive 65%. Hedged straddles at the bid still earn about +6 bp per trade on real quotes, because realized variance arrives in big moves when a straddle's gamma has already shrunk.</p></div>
@@ -279,7 +293,7 @@ flowchart LR
 </div>
 <h3>What breaks it</h3>
 <p>A broad risk-off (spreads widening, the dollar jumping, everything falling together) turns the switch off, which is the design working. The danger is a crash that starts inside equities while macro correlation stays calm, like October 2026: the switch does not react and a short straddle loses on gamma. Position size and the losing-streak test matter more than the switch there.</p>
-<div class="fig-title"><b>Table 10</b> · Catalysts ahead</div>
+<div class="fig-title"><b>Table 13</b> · Catalysts ahead</div>
 <table>
 <tr><th>Date</th><th>Event</th><th>Why it matters here</th></tr>
 <tr><td>9 Dec 2026</td><td>FOMC decision, 2 pm ET, with projections</td><td>A surprise that moves the 2-year yield 10 bp or more is marked on the tracker; watch whether correlation follows.</td></tr>
@@ -311,6 +325,7 @@ flowchart LR
 <li>Cheng, I.-H. (2019). The VIX premium. <i>Review of Financial Studies</i>.</li>
 <li>Corsi, F. (2009). A simple approximate long-memory model of realized volatility. <i>Journal of Financial Econometrics</i>.</li>
 <li>Driessen, J., Maenhout, P. and Vilkov, G. (2009). The price of correlation risk: evidence from equity options. <i>Journal of Finance</i>.</li>
+<li>Hull, J. and White, A. (2017). Optimal delta hedging for options. <i>Journal of Banking and Finance</i>.</li>
 <li>Moreira, A. and Muir, T. (2017). Volatility-managed portfolios. <i>Journal of Finance</i>.</li>
 </ul>
 <h3>Reproduce</h3>
@@ -439,6 +454,11 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
       line('s_curve_real',SP.curve_real.months,[['v3: + buy in spikes',SP.curve_real.v3,NAVY,2.2],['v2: switch + sizing',SP.curve_real.v2,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
       line('s_curve_syn',SP.curve_syn.months,[['v3: + buy in spikes',SP.curve_syn.v3,NAVY,2.2],['v2: switch + sizing',SP.curve_syn.v2,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
       set('s_src','Buys are delta-hedged straddles bought at the ask; sells at the bid. The simulation charges about 1.5% of premium per trade, the median half-spread measured on real quotes. Source: LSEG; FRED; author calculations.');}
+    const DR=R.drivers;
+    if(DR){$('t_alpha').innerHTML='<tr><th>Trade</th><th class="n">Alpha, bp</th><th class="n">t</th><th class="n">Up slope</th><th class="n">Extra down slope</th></tr>'+
+      DR.alpha.map(a=>`<tr><td>${a.trade}</td><td class="n ${a.alpha<0?'neg':''}">${sg(a.alpha.toFixed(1))}</td><td class="n">${a.t.toFixed(2)}</td><td class="n">${a.up}</td><td class="n">${a.down}</td></tr>`).join('');
+      set('d_c1',DR.mv.bs.corr);set('d_c2',DR.mv.mv.corr);set('d_s1',DR.mv.bs.sharpe);set('d_s2',DR.mv.mv.sharpe);set('d_ft',DR.forecast_pnl_t);
+      $('t_fc').innerHTML='<tr><th>Forecast</th><th class="n">R²</th></tr>'+DR.forecast.map(f=>`<tr${f.model.startsWith('At-the-money')?' class="hl"':''}><td>${f.model}</td><td class="n">${f.r2.toFixed(3)}</td></tr>`).join('');}
     set('h2r',`Simulated 2006–2026: the top correlation quintile lost money while the rest earned; the switch raised the Sharpe by ${sb.gain} (p = ${sb.p}). Real quotes 2015–2026: Sharpe 0.23 → 0.41 at the bid and drawdown −10.1% → −6.8% (p = ${rb.p}). It improved every hedged structure tested.`);
   }
 }).catch(e=>{document.body.insertAdjacentHTML('afterbegin','<p style="padding:20px">data could not be loaded: '+e+'</p>')});
