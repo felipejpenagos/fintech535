@@ -1,0 +1,54 @@
+name: Thesis live record on real quotes
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Thesis tracker refresh"]
+    types: [completed]
+  schedule:
+    - cron: "37 2 * * 2-6"     # ~9:40pm ET backup, after the tracker's evening run
+  push:
+    branches: [main]
+    paths:
+      - "final-thesis/src/live_quotes.py"
+      - ".github/workflows/thesis_quotes.yml"
+
+concurrency:
+  group: thesis-quotes
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  quotes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q lseg-data pandas numpy
+      - name: Checks (schedule, sizing without look-ahead, hedge replay)
+        run: python final-thesis/src/test_live_quotes.py
+      - name: Replay the thesis on LSEG quotes (prints derived numbers only)
+        env:
+          LSEG_APP_KEY: ${{ secrets.LSEG_APP_KEY }}
+          LSEG_USERNAME: ${{ secrets.LSEG_USERNAME }}
+          LSEG_PASSWORD: ${{ secrets.LSEG_PASSWORD }}
+        run: python final-thesis/src/live_quotes.py
+      - name: Commit (pull and retry)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add final-thesis/quotes.json
+          git diff --cached --quiet && { echo "nothing changed"; exit 0; }
+          git commit -q -m "Thesis: nightly real-quote record"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            echo "push attempt $i failed, retrying"; sleep $((i*10))
+          done
+          exit 1
