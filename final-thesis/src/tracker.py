@@ -70,10 +70,29 @@ FOMC = """2016-01-27 2016-03-16 2016-04-27 2016-06-15 2016-07-27 2016-09-21 2016
 # ---------------------------------------------------------------- data
 
 UA = {"User-Agent": "Mozilla/5.0 (fintech535 thesis tracker; github.com/felipejpenagos/fintech535)"}
-BACKUP = {   # public mirrors for the two series the thesis cannot run without
-    "VIXCLS": ("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "DATE", "CLOSE"),
-    "SP500": ("https://stooq.com/q/d/l/?s=^spx&i=d", "Date", "Close"),
+BACKUP = {   # public mirrors for the two series the thesis cannot run without; tried in order
+    "VIXCLS": ["https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"],
+    "SP500": ["https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv",
+              "https://stooq.com/q/d/l/?s=^spx&i=d"],
 }
+
+
+def backup(sid):
+    """First mirror that answers with a date and a close column, as a clean Series named sid."""
+    for url in BACKUP[sid]:
+        try:
+            b = pd.read_csv(io.StringIO(get(url, tries=2, timeout=30)))
+            cols = {c.strip().lower(): c for c in b.columns}
+            dc, vc = cols.get("date"), cols.get("close") or cols.get(sid.lower())
+            if not dc or not vc:
+                continue
+            out = pd.Series(pd.to_numeric(b[vc], errors="coerce").values,
+                            index=pd.to_datetime(b[dc]), name=sid).dropna().sort_index()
+            if len(out):
+                return out, url.split("/")[2]
+        except Exception:
+            continue
+    raise RuntimeError(f"no backup answered for {sid}")
 
 
 def get(url, tries=4, timeout=90):
@@ -98,23 +117,19 @@ def fetch(sid):
     except Exception:
         if sid not in BACKUP:
             raise
-        url, dcol, vcol = BACKUP[sid]
-        df = pd.read_csv(io.StringIO(get(url)))[[dcol, vcol]]
-        df.columns = ["date", sid]
-        src = url.split("/")[2]
+        b_, src = backup(sid)
+        df = b_.rename_axis("date").reset_index()
     df["date"] = pd.to_datetime(df["date"])
     df[sid] = pd.to_numeric(df[sid], errors="coerce")      # FRED marks gaps with "."
     s = df.set_index("date")[sid]
     s = s[s.index >= START]
     if src == "FRED" and sid in BACKUP:                     # FRED's S&P 500 can lag a few days: top up the tail
         try:
-            url, dcol, vcol = BACKUP[sid]
-            b = pd.read_csv(io.StringIO(get(url, tries=2, timeout=30)))[[dcol, vcol]]
-            b = pd.Series(pd.to_numeric(b[vcol], errors="coerce").values, index=pd.to_datetime(b[dcol])).dropna()
-            new = b[b.index > s.dropna().index[-1]]
+            b_, host = backup(sid)
+            new = b_[b_.index > s.dropna().index[-1]]
             if len(new):
-                s = pd.concat([s, new])
-                src = f"FRED + {len(new)} newer days from {url.split('/')[2]}"
+                s = pd.concat([s, new]).rename(sid)
+                src = f"FRED + {len(new)} newer days from {host}"
         except Exception as e:
             print(f"  {sid}: backup top-up skipped ({type(e).__name__})", file=sys.stderr)
     print(f"  {sid}: {s.notna().sum()} days from {src}, last {s.dropna().index[-1].date()}", file=sys.stderr)
