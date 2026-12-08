@@ -183,9 +183,13 @@ def open_session():
     return s
 
 
-def bars(ric, start, end, fields=None):
+ERRORS = {}
+
+
+def bars(ric, start, end, fields=None, tries=4):
+    import time
     from lseg.data.content import historical_pricing as hp
-    for k in range(3):
+    for k in range(tries):
         try:
             kw = dict(universe=ric, start=str(start.date() if hasattr(start, "date") else start),
                       end=str(end.date() if hasattr(end, "date") else end), interval=hp.Intervals.DAILY)
@@ -193,12 +197,18 @@ def bars(ric, start, end, fields=None):
                 kw["fields"] = fields
             df = hp.summaries.Definition(**kw).get_data().data.df
             if df is None or df.empty:
+                ERRORS["empty"] = ERRORS.get("empty", 0) + 1
                 return None
             df.index = pd.to_datetime(df.index).tz_localize(None).normalize() if getattr(df.index, "tz", None) else pd.to_datetime(df.index).normalize()
             return df.apply(pd.to_numeric, errors="coerce").astype("float64").groupby(level=0).last()   # LSEG may return pd.NA
         except Exception as e:
-            if "70005" in str(e) or "not found" in str(e).lower():
+            msg = str(e)
+            if "70005" in msg or "not found" in msg.lower():
+                ERRORS["not found"] = ERRORS.get("not found", 0) + 1
                 return None
+            key = type(e).__name__ + (" 429" if "429" in msg else "")
+            ERRORS[key] = ERRORS.get(key, 0) + 1
+            time.sleep(2 * (k + 1))                               # rate limits: back off before retrying
     return None
 
 
@@ -238,7 +248,7 @@ def main():
     with ThreadPoolExecutor(max_workers=8) as pool:
         res = [r for r in pool.map(job, cands) if r is not None]
     s.close()
-    print(f"candidates {len(cands)}, replayed {len(res)}")
+    print(f"candidates {len(cands)}, replayed {len(res)}, request outcomes {ERRORS}")
 
     rows, paths = [], {}
     for entry, expiry, K, path in res:
