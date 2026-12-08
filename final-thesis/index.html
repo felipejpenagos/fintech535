@@ -73,7 +73,7 @@ dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}d
 
 <!-- ============================== 1 THESIS ============================== -->
 <section class="page" id="pg-thesis" data-n="1" data-title="Thesis">
-<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but the premium disappears when rates, credit, the dollar and oil start moving together. Every day I sell a delta-hedged one-month at-the-money SPY straddle, but only when that cross-asset correlation is below its 80th percentile and the S&amp;P is above its 200-day average; I sell more when implied correlation is expensive and less when implied vol is already high, and on days when the VIX has just hit a fresh one-month high I buy the straddle instead.</div>
+<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but the premium disappears when rates, credit, the dollar and oil start moving together. Every day I sell a delta-hedged one-month at-the-money SPY straddle, but only when that cross-asset correlation is below its 80th percentile and the S&amp;P is above its 200-day average; I sell more when implied correlation is expensive and less when implied vol is already high, and on days when the VIX has just hit a fresh one-month high I buy the straddle instead. The same rules run on the Nasdaq 100 (QQQ) and small caps (IWM), with equal risk between large caps and small caps.</div>
 
 <div class="label">In plain language</div>
 <p>Index options are insurance on the stock market, and insurance is usually overpriced. Selling it and hedging away the direction of the market collects the gap between the volatility options price and the volatility that shows up.</p>
@@ -132,11 +132,19 @@ flowchart LR
 <div class="fig-title"><b>Table 1</b> · Live trades since 8 Dec 2026</div>
 <div style="overflow-x:auto"><table id="livetable"></table></div>
 <p class="source">Source: LSEG (SPY options, SPY, SPX 30-day ATM implied vol, CBOE COR1M); FRED; author calculations. Raw quotes are never published, only derived P&amp;L.</p>
-<div class="fig-title"><b>Figure 1</b> · Cumulative live P&amp;L, bp of notional, one straddle open</div>
+<div class="fig-title"><b>Figure 1</b> · Cumulative live P&amp;L, bp of notional, one straddle open (SPY sleeve, and the three-sleeve portfolio)</div>
 <div class="chart sm"><canvas id="c_live"></canvas></div>
 <p class="source">Control: sell every day, no filters, no sizing. v3: the rule before the trend filter and correlation sizing (section 3, Finding 12), kept to show what the last research round changed.</p>
 
-<div class="fig-title"><b>Table 2</b> · Wrong-if tests, checked nightly on real quotes</div>
+<h3>The portfolio: SPY, QQQ and IWM</h3>
+<p>The rules run unchanged on three equity ETFs. SPY and QQQ crash together (correlation <span id="pf_c">…</span>), so they share one risk bucket; IWM is the other. Each bucket gets equal risk, set from the trailing three years of its own P&amp;L, and the weights for any month use only months before it.</p>
+<div class="fig-title"><b>Table 1b</b> · Rolling three-year check by sleeve and for the portfolio (real quotes, Friday trades)</div>
+<div style="overflow-x:auto"><table id="t_sleeves"></table></div>
+<div class="fig-title"><b>Figure 1b</b> · Portfolio, rolling check (cumulative % of notional; weights from past months only)</div>
+<div class="chart sm"><canvas id="c_port"></canvas></div>
+<p class="source">Source: LSEG; FRED; author calculations. Sells at the bid, buys at the ask.</p>
+
+<div class="fig-title"><b>Table 2</b> · Wrong-if tests, checked nightly on real quotes (SPY sleeve)</div>
 <table id="wtable"><tr><th>Wrong if</th><th class="n">Tonight</th><th class="n">Trips at</th><th>Status</th></tr></table>
 
 <div class="fig-title"><b>Figure 2</b> · Rolling check: the last three years of Friday trades, re-scored every night on real quotes (cumulative % of notional)</div>
@@ -346,6 +354,7 @@ flowchart LR
 <dt>Switch</dt><dd>Off when the previous day's correlation index is above the 80th percentile of its past year. Correlation changes are taken on the days each market actually printed, so a series FRED has not posted yet never counts as a zero move.</dd>
 <dt>Trend</dt><dd>Sells only while SPY closed above its 200-day average the day before.</dd>
 <dt>Size</dt><dd>Sells: (median ATM vol over the past year / ATM vol the day before)², between 0.25x and 2x, times 2 × the past-year percentile of CBOE implied correlation (0 to 2). Buys: 1x.</dd>
+<dt>Sleeves</dt><dd>SPY, QQQ and IWM, each with its own trend, its own 30-day ATM implied vol for sizing (SPXATMIV.U, QQQATMIV.U, IWMATMIV.U) and its own dividend yield (1.3%, 0.6%, 1.3%); the switch, the correlation factor and the VIX spike are shared. Portfolio weights: equal risk between the large-cap bucket (SPY and QQQ, split equally) and IWM, from each bucket's trailing three years of thesis-rule P&amp;L (hierarchical risk parity in the spirit of López de Prado, 2016).</dd>
 <dt>Research protocol</dt><dd>Signals and rules designed on 2006–2014 with a simulated hedge on real ATM vol (correlation 0.95 with real-quote P&amp;L); tested once on 2015–2026 real quotes. Newey–West standard errors; block bootstrap for the Sharpe gain; deflated Sharpe ratio for the 138 variants tried.</dd>
 <dt>Wrong-if calibration</dt><dd>Thresholds set so each test trips in about 5% of history. A 6-month average below zero, the original test, happened <span id="m_cal6">…</span> of the time in history and was dropped as uninformative.</dd>
 <dt>Live record</dt><dd>Starts 8 Dec 2026 on real quotes. Settled trades are stored as derived P&amp;L and never recomputed, so only open trades are requested from LSEG each night. A first record from 2–7 Dec used the VIX as a proxy for option prices; it was retired on 8 Dec when the research showed that proxy is biased.</dd>
@@ -361,6 +370,7 @@ flowchart LR
 <li>Corsi, F. (2009). A simple approximate long-memory model of realized volatility. <i>Journal of Financial Econometrics</i>.</li>
 <li>Driessen, J., Maenhout, P. and Vilkov, G. (2009). The price of correlation risk: evidence from equity options. <i>Journal of Finance</i>.</li>
 <li>Hull, J. and White, A. (2017). Optimal delta hedging for options. <i>Journal of Banking and Finance</i>.</li>
+<li>López de Prado, M. (2016). Building diversified portfolios that outperform out of sample. <i>Journal of Portfolio Management</i>.</li>
 <li>Moskowitz, T., Ooi, Y. H. and Pedersen, L. H. (2012). Time series momentum. <i>Journal of Financial Economics</i>.</li>
 <li>Moreira, A. and Muir, T. (2017). Volatility-managed portfolios. <i>Journal of Finance</i>.</li>
 </ul>
@@ -435,8 +445,17 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
     if(L.entries.length){lt+=L.entries.slice().reverse().map(r=>{const c=ctl[r.entry]||{};return `<tr><td>${r.entry}</td><td class="n">$${r.strike.toFixed(0)}</td><td>${r.expiry}</td><td class="${r.switch==='ON'?'ok':'no'}">${r.switch.toLowerCase()}</td><td class="${r.trend==='UP'?'ok':'no'}">${(r.trend||'').toLowerCase()}</td><td>${r.taken?(r.side==='BUY'?'<b>buy</b> (spike)':'sell'):'skipped'}</td><td class="n">${r.taken?r.size.toFixed(2)+'x':'·'}</td><td class="n ${r.pnl_bp<0?'neg':''}">${r.pnl_bp==null?'·':sg(r.pnl_bp.toFixed(1))}</td><td class="n ${c.pnl_bp<0?'neg':''}">${c.pnl_bp==null?'·':sg(c.pnl_bp.toFixed(1))}</td><td>${r.status}</td></tr>`}).join('')}
     else lt+=`<tr><td colspan="10" class="note">The first entry is the 8 Dec 2026 close; it appears here after tonight's update. The rolling three-year check below already runs on real quotes.</td></tr>`;
     $('livetable').innerHTML=lt;
-    if(L.entries.length)line('c_live',L.dates.map(d=>d.slice(5)),[['thesis book',L.cum_bp,NAVY,2.2],['control: sell every day',A.cum_bp,GRY,1.6,[5,3]],['v3 (previous rule)',S.cum_bp,LGRY,1.4,[2,3]]],v=>(+v).toFixed(0)+' bp');
+    const PF=Q.portfolio;
+    if(L.entries.length)line('c_live',L.dates.map(d=>d.slice(5)),[['SPY thesis book',L.cum_bp,NAVY,2.2],...(PF?[['three-sleeve portfolio',PF.live_cum_bp,BLUE,1.8]]:[]),['SPY control: sell every day',A.cum_bp,GRY,1.6,[5,3]],['SPY v3 (previous rule)',S.cum_bp,LGRY,1.4,[2,3]]],v=>(+v).toFixed(0)+' bp');
     else $('c_live').parentElement.outerHTML='<p class="note">The line starts with the first trade taken.</p>';
+    if(Q.sleeves&&Q.portfolio){const PF=Q.portfolio,w=PF.weights,nm={SPY:'S&P 500 (SPY)',QQQ:'Nasdaq 100 (QQQ)',IWM:'Small caps (IWM)'};
+      set('pf_c',PF.corr&&PF.corr.SPY?PF.corr.SPY.QQQ:'…');
+      let t='<tr><th>Sleeve</th><th class="n">Weight now</th><th class="n">Sharpe, v4</th><th class="n">Sharpe, always selling</th><th class="n">Ann. return</th><th class="n">Max drawdown</th><th>Next entry</th></tr>';
+      for(const [k,v] of Object.entries(Q.sleeves)){const th=v.trailing.thesis||{},al=v.trailing.always||{};
+        t+=`<tr><td>${nm[k]||k}</td><td class="n">${pct(w[k]||0)}</td><td class="n">${f2(th.sharpe)}</td><td class="n">${f2(al.sharpe)}</td><td class="n">${f2(th.ann_ret_pct)}%</td><td class="n">${f2(th.maxdd_pct)}%</td><td>${Q.next_spike?'buy (VIX spike)':(Q.next_entry_switch==='ON'&&v.next_trend==='UP'?'sell':'aside (trend '+v.next_trend.toLowerCase()+')')}</td></tr>`}
+      const pt=PF.trailing;t+=`<tr class="hl"><td>Portfolio</td><td class="n">100%</td><td class="n">${f2(pt.sharpe)}</td><td class="n">·</td><td class="n">${f2(pt.ann_ret_pct)}%</td><td class="n">${f2(pt.maxdd_pct)}%</td><td></td></tr>`;
+      $('t_sleeves').innerHTML=t;
+      line('c_port',PF.months,[['portfolio (v4, bucket weights)',PF.cum_pct,NAVY,2.2]],v=>(+v).toFixed(1)+'%',false);}
     $('wtable').innerHTML+=Q.wrong_if.map(w=>`<tr><td>${w.rule}</td><td class="n">${w.value}</td><td class="n">${w.threshold}</td><td class="${w.tripped?'no':'ok'}">${w.tripped?'tripped':'holding'}</td></tr>`).join('');
     const Tr=Q.trailing,cum=Q.trailing_cum_pct;
     const c3=cum.v3||cum.shadow,T3=Tr.v3||Tr.shadow;

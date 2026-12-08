@@ -5,7 +5,6 @@ from statistics import NormalDist
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "final-thesis", "src")); import tracker as T
 from protocol import at, stats
 N_ = NormalDist().cdf
-import os
 D = os.environ.get("RESEARCH_DATA", "research/data/")
 QY = {"GLD": 0.0, "TLT": 0.038, "QQQ": 0.006, "IWM": 0.013, "SPY": 0.013}
 def bs(S, K, T_, v, cp, r, q):
