@@ -203,8 +203,10 @@ def bars(ric, start, end, fields=None, tries=4):
             return df.apply(pd.to_numeric, errors="coerce").astype("float64").groupby(level=0).last()   # LSEG may return pd.NA
         except Exception as e:
             msg = str(e)
-            if "70005" in msg or "not found" in msg.lower():
+            if "70005" in msg:
                 ERRORS["not found"] = ERRORS.get("not found", 0) + 1
+                if len(ERRORS.setdefault("_samples", [])) < 3:
+                    ERRORS["_samples"].append(f"{ric}: {msg[:160]}")
                 return None
             key = type(e).__name__ + (" 429" if "429" in msg else "")
             ERRORS[key] = ERRORS.get(key, 0) + 1
