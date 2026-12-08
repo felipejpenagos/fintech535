@@ -246,6 +246,21 @@ flowchart LR
 </div>
 <p class="source" id="l_src">Source: LSEG; FRED; author calculations.</p>
 
+<h3>Finding 13 · Other markets: the rules travel, the premium does not</h3>
+<p>The same v4 rules, unchanged, on four more ETFs with real LSEG quotes (619 Friday straddles each, 2015–2026): Nasdaq 100 (QQQ), small caps (IWM), long Treasuries (TLT) and gold (GLD). Each sleeve uses its own trend and its own implied vol for sizing; the switch, the correlation factor and the VIX spike are shared.</p>
+<div class="fig-title"><b>Table 17</b> · Each market, always selling against v4 (Sharpe, real quotes)</div>
+<div style="overflow-x:auto"><table id="t_multi"></table></div>
+<ul>
+<li><b>The rules were designed on the S&amp;P and work on QQQ</b>, where always selling loses money: the cleanest out-of-sample test in this study.</li>
+<li><b>Bonds and gold have no premium to sell.</b> Nothing pushes investors to overpay for Treasury or gold insurance the way they do for equity puts, so the rules have nothing to work with.</li>
+<li><b>QQQ moves with SPY</b> (correlation <span id="mu_sq">…</span>); <b>small caps are the diversifier</b> (<span id="mu_si">…</span>).</li>
+</ul>
+<div class="fig-title"><b>Table 18</b> · Portfolios (weights from each sleeve's trailing 24-month volatility, no look-ahead)</div>
+<table id="t_port"></table>
+<div class="fig-title"><b>Figure 13</b> · SPY + QQQ + IWM against SPY alone, real quotes (cumulative % of notional)</div>
+<div class="chart sm"><canvas id="mu_curve"></canvas></div>
+<p class="source">Source: LSEG; FRED; author calculations. Sells at the bid, buys at the ask. Capacity: at 10% annual volatility on capital the three-sleeve book needs about 6–7x notional per dollar, more than Reg-T margin on short straddles allows (about 20% of notional); a realistic 2–3x notional earns roughly 3–5% a year on top of T-bill interest on the collateral.</p>
+
 <h3>Finding 11 · What actually drives the P&amp;L</h3>
 <p>Regressing each trade's P&amp;L on the S&amp;P's return over the same weeks, with separate slopes for up and down markets, splits it into a premium and a market exposure that needs no hedging model:</p>
 <div class="fig-title"><b>Table 11</b> · P&amp;L per trade (bp) = alpha + up-slope × return + extra down-slope × min(return, 0)</div>
@@ -312,7 +327,7 @@ flowchart LR
 </div>
 <h3>What breaks it</h3>
 <p>A broad risk-off (spreads widening, the dollar jumping, everything falling together) turns the switch off, which is the design working. The danger is a crash that starts inside equities while macro correlation stays calm, like October 2026: the switch does not react and a short straddle loses on gamma. Position size and the losing-streak test matter more than the switch there.</p>
-<div class="fig-title"><b>Table 16</b> · Catalysts ahead</div>
+<div class="fig-title"><b>Table 19</b> · Catalysts ahead</div>
 <table>
 <tr><th>Date</th><th>Event</th><th>Why it matters here</th></tr>
 <tr><td>9 Dec 2026</td><td>FOMC decision, 2 pm ET, with projections</td><td>A surprise that moves the 2-year yield 10 bp or more is marked on the tracker; watch whether correlation follows.</td></tr>
@@ -476,6 +491,14 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
       line('s_curve_real',SP.curve_real.months,[['v3: + buy in spikes',SP.curve_real.v3,NAVY,2.2],['v2: switch + sizing',SP.curve_real.v2,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
       line('s_curve_syn',SP.curve_syn.months,[['v3: + buy in spikes',SP.curve_syn.v3,NAVY,2.2],['v2: switch + sizing',SP.curve_syn.v2,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
       set('s_src','Buys are delta-hedged straddles bought at the ask; sells at the bid. The simulation charges about 1.5% of premium per trade, the median half-spread measured on real quotes. Source: LSEG; FRED; author calculations.');}
+    const MU=R.multi;
+    if(MU){const nm={SPY:'S&P 500 (SPY)',QQQ:'Nasdaq 100 (QQQ)',IWM:'Small caps (IWM)',TLT:'Long Treasuries (TLT)',GLD:'Gold (GLD)'};
+      $('t_multi').innerHTML='<tr><th>Market</th><th class="n">Always selling</th><th class="n">v4</th><th class="n">v4, 2015–20 / 2021–26</th><th class="n">v4 max drawdown</th><th class="n">Avg short straddle, bp</th></tr>'+
+        Object.entries(MU.sleeves).map(([k,v])=>`<tr${k==='QQQ'?' class="hl"':''}><td>${nm[k]||k}</td><td class="n">${f2(v.always.sharpe)}</td><td class="n">${f2(v.v4)}</td><td class="n">${f2(v.halves[0])} / ${f2(v.halves[1])}</td><td class="n">${f2(v.maxdd)}%</td><td class="n">${sg(v.always.mean_bp)}</td></tr>`).join('');
+      set('mu_sq',MU.corr.SPY.QQQ);set('mu_si',MU.corr.SPY.IWM);
+      $('t_port').innerHTML='<tr><th>Portfolio</th><th class="n">Sharpe</th><th class="n">2015–20 / 2021–26</th><th class="n">Max drawdown</th><th class="n">ES95, bp</th></tr>'+
+        MU.portfolios.map(q=>`<tr${q.name.startsWith('SPY + QQQ')?' class="hl"':''}><td>${q.name}</td><td class="n">${f2(q.sharpe)}</td><td class="n">${f2(q.halves[0])} / ${f2(q.halves[1])}</td><td class="n">${f2(q.maxdd)}%</td><td class="n">${q.es}</td></tr>`).join('');
+      line('mu_curve',MU.curve.months,[['SPY + QQQ + IWM',MU.curve.port,NAVY,2.2],['SPY alone',MU.curve.spy,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');}
     const LO=R.loops;
     if(LO){$('t_loop').innerHTML='<tr><th>#</th><th>Hypothesis</th><th>Why</th><th>Result</th><th class="n">Simulated</th><th class="n">Real quotes</th></tr>'+
       LO.log.map(l=>`<tr${l.result==='Adopted'?' class="hl"':''}><td>${l.n}</td><td>${l.idea}</td><td>${l.why}</td><td>${l.result}</td><td class="n">${l.sim}</td><td class="n">${l.real}</td></tr>`).join('');
