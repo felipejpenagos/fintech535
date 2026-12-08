@@ -136,6 +136,21 @@ def candidates(trading_days, start, today):
     return out
 
 
+def daily_candidates(trading_days, start, today):
+    """Live record: an entry every trading day, into the Friday expiry nearest to 28 days out (25-31 days).
+    SPY's Monday-Thursday expiries are listed only about two weeks ahead, so one-month options exist on Fridays."""
+    out = []
+    for e in trading_days[(trading_days >= start) & (trading_days <= today)]:
+        target = e + pd.Timedelta(days=DAYS)
+        shift = 4 - target.weekday()
+        shift = shift - 7 if shift > 3 else shift
+        out.append((e, target + pd.Timedelta(days=shift)))
+    return out
+
+
+LIVE_OPEN = 20                    # daily entries overlap ~20 trading days: scale to about one straddle open
+
+
 def pct_rank(w):
     if np.isnan(w[-1]):
         return np.nan
@@ -228,7 +243,11 @@ def main():
     tracker = json.loads(TRACKER.read_text())
     on, on_next = switch_series(tracker)
 
-    cands = candidates(spy.index, today - pd.Timedelta(days=3 * 365), today)
+    fridays = candidates(spy.index, today - pd.Timedelta(days=3 * 365), today)
+    live_c = daily_candidates(spy.index, pd.Timestamp(QUOTE_INCEPTION), today)
+    seen = {e for e, _ in fridays}
+    cands = fridays + [c for c in live_c if c[0] not in seen]
+    fri_set, live_set = seen, {e for e, _ in live_c}
 
     # settled trades are final: reuse their derived P&L from the last run instead of re-requesting LSEG history
     # (keeps the nightly load to the 4-5 open trades; LSEG has a daily request quota)
@@ -259,7 +278,7 @@ def main():
     with ThreadPoolExecutor(max_workers=4) as pool:
         res = [r for r in pool.map(job, todo) if r is not None]
     s.close()
-    print(f"candidates {len(cands)}, cached {len(cands) - len(todo)}, requested {len(todo)}, replayed {len(res)}, request outcomes {ERRORS}")
+    print(f"live entries {len(live_c)}; candidates {len(cands)}, cached {len(cands) - len(todo)}, requested {len(todo)}, replayed {len(res)}, request outcomes {ERRORS}")
     for row in cache.values():                                   # cached trades back in as fixed paths
         e = pd.Timestamp(row["entry"])
         if e < today - pd.Timedelta(days=3 * 365 + 40):
@@ -278,34 +297,36 @@ def main():
         done = bool(expiry <= spy.index[-1])
         final = float(path.iloc[-1]) / (S0 * 100)
         rows.append(dict(entry=entry, expiry=expiry, K=K, S0=S0, switch=sw, size=round(z, 3), cor_pct=cp_, done=done,
+                         fri=entry in fri_set, live=entry in live_set,
                          always=final, thesis=final * z if sw else 0.0,
                          shadow=final * z if (sw and np.isfinite(cp_) and cp_ > 0.5) else 0.0))
         paths[entry] = (path / (S0 * 100), z, sw, cp_)
     df = pd.DataFrame(rows).set_index("entry").sort_index()
 
     # trailing 3 years, completed candidates only: re-scored nightly
-    comp = df[df.done]
+    comp = df[df.done & df.fri]
     trailing = {k: summarize(comp, k) for k in ("always", "thesis", "shadow")}
     cum = {k: [round(float(v) * 100, 3) for v in (comp[k].groupby(comp.index.to_period("M")).sum() / 4).cumsum()] for k in ("always", "thesis", "shadow")}
     months = [str(p) for p in (comp["always"].groupby(comp.index.to_period("M")).sum()).index]
 
     # live record since inception: daily P&L to date of every entry taken, summed (fraction of notional, ~1 straddle open = 1/4 per entry)
     live = {}
-    for rule in ("thesis", "shadow"):
+    for rule in ("thesis", "always", "shadow"):
         daily = pd.Series(0.0, index=spy.loc[QUOTE_INCEPTION:].index)
         taken = []
-        for entry, (pth, z, sw, cp_) in paths.items():
-            if entry < pd.Timestamp(QUOTE_INCEPTION):
+        for entry, (pth, z, sw, cp_) in sorted(paths.items()):
+            if entry not in live_set:
                 continue
-            take = sw and (rule == "thesis" or (np.isfinite(cp_) and cp_ > 0.5))
+            take = rule == "always" or (sw and (rule == "thesis" or (np.isfinite(cp_) and cp_ > 0.5)))
+            zz = 1.0 if rule == "always" else z
             taken.append(dict(entry=str(entry.date()), strike=float(df.loc[entry, "K"]), expiry=str(df.loc[entry, "expiry"].date()),
-                              switch="ON" if sw else "OFF", size=round(z, 2) if take else 0.0,
-                              taken=bool(take), pnl_bp=round(float(pth.iloc[-1]) * z * 1e4, 1) if take else None,
+                              switch="ON" if sw else "OFF", size=round(zz, 2) if take else 0.0, taken=bool(take),
+                              pnl_bp=round(float(pth.iloc[-1]) * zz * 1e4, 1) if take else None,
                               status="settled" if df.loc[entry, "done"] else "open"))
             if take:
-                daily = daily.add((pth * z / 4).reindex(daily.index).ffill().fillna(0.0), fill_value=0.0)
-        live[rule] = dict(entries=taken, dates=[str(d.date()) for d in daily.index],
-                          cum_bp=[round(float(v) * 1e4, 2) for v in daily])
+                daily = daily.add((pth * zz / LIVE_OPEN).reindex(daily.index).ffill().fillna(0.0), fill_value=0.0)
+        live[rule] = dict(entries=taken, dates=[str(d.date()) for d in daily.index], cum_bp=[round(float(v) * 1e4, 2) for v in daily])
+    missing_live = sorted(str(e.date()) for e in live_set if e not in paths)
 
     # falsification tests on real quotes, thresholds calibrated to a ~5% false-alarm rate
     last3y = comp[comp.index >= today - pd.Timedelta(weeks=156)]
@@ -326,14 +347,14 @@ def main():
     settled = []
     for entry, (pth, z, sw, cp_) in paths.items():
         if df.loc[entry, "done"]:
-            keep_path = entry >= pd.Timestamp(QUOTE_INCEPTION)
+            keep_path = entry in live_set
             settled.append(dict(entry=str(entry.date()), expiry=str(df.loc[entry, "expiry"].date()), K=float(df.loc[entry, "K"]),
                                 S0=round(float(df.loc[entry, "S0"]), 2), pnl=round(float(pth.iloc[-1]), 6),
                                 path={str(k.date()): round(float(v), 6) for k, v in pth.items()} if keep_path else None))
     out = dict(asof=str(spy.index[-1].date()), inception=QUOTE_INCEPTION, settled=sorted(settled, key=lambda r: r["entry"]), next_entry_switch="ON" if on_next else "OFF",
                next_size=round(float(sizing(atm).iloc[-1]) if np.isfinite(sizing(atm).iloc[-1]) else 1.0, 2),
                live=live, trailing=trailing, trailing_months=months, trailing_cum_pct=cum, wrong_if=wrong,
-               counts=dict(candidates=len(cands), replayed=len(res), settled=int(df.done.sum())))
+               counts=dict(candidates=len(cands), replayed=len(res), settled=int(df.done.sum()), live_entries=len(live_set), live_missing=missing_live))
     OUT.write_text(json.dumps(out, separators=(",", ":")))
     print(json.dumps(dict(trailing=trailing, wrong=[(w["rule"][:30], w["value"], w["tripped"]) for w in wrong], counts=out["counts"]), indent=1))
 

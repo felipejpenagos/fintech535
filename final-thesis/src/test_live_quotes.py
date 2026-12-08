@@ -15,6 +15,9 @@ ok(all(e.weekday() in (3, 4) for e, _ in c), "entries on Fridays (Thursday on ho
 ok(any(e == pd.Timestamp("2025-04-17") for e, _ in c), "Good Friday rolls back to Thursday")
 ok(all(x.weekday() == 4 and 28 <= (x - e).days <= 29 for e, x in c), "expiry on the Friday 28 days later")
 
+dc = LQ.daily_candidates(days, pd.Timestamp("2026-11-30"), pd.Timestamp("2026-12-07"))
+ok(len(dc) == 6 and all(x.weekday() == 4 and 25 <= (x - e).days <= 31 for e, x in dc), "daily entries go to the Friday expiry 25-31 days out")
+
 atm = pd.Series(np.r_[np.full(300, 15.0), np.full(50, 30.0)], index=pd.bdate_range("2025-01-01", periods=350))
 z = LQ.sizing(atm)
 ok(z.iloc[300] == 1.0, "size on the day vol jumps still uses yesterday's vol (no look-ahead)")
