@@ -106,6 +106,17 @@ def fetch(sid):
     df[sid] = pd.to_numeric(df[sid], errors="coerce")      # FRED marks gaps with "."
     s = df.set_index("date")[sid]
     s = s[s.index >= START]
+    if src == "FRED" and sid in BACKUP:                     # FRED's S&P 500 can lag a few days: top up the tail
+        try:
+            url, dcol, vcol = BACKUP[sid]
+            b = pd.read_csv(io.StringIO(get(url, tries=2, timeout=30)))[[dcol, vcol]]
+            b = pd.Series(pd.to_numeric(b[vcol], errors="coerce").values, index=pd.to_datetime(b[dcol])).dropna()
+            new = b[b.index > s.dropna().index[-1]]
+            if len(new):
+                s = pd.concat([s, new])
+                src = f"FRED + {len(new)} newer days from {url.split('/')[2]}"
+        except Exception as e:
+            print(f"  {sid}: backup top-up skipped ({type(e).__name__})", file=sys.stderr)
     print(f"  {sid}: {s.notna().sum()} days from {src}, last {s.dropna().index[-1].date()}", file=sys.stderr)
     SOURCES[sid] = src
     return s
