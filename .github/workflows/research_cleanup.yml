@@ -1,0 +1,20 @@
+name: Research - delete temporary data branches
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/research_cleanup.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for b in $(git ls-remote --heads origin 'rd-*' | awk '{print $2}' | sed 's#refs/heads/##'); do
+            git push origin --delete "$b" && echo "deleted $b"
+          done
