@@ -64,56 +64,54 @@ dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}d
 <div class="topbar"><div class="wrap"><span class="brand">FINTECH 535<i>|</i>Thesis Tracker</span><span>Updated <span id="asof">…</span> · <a href="https://github.com/felipejpenagos/fintech535/tree/main/final-thesis">code</a></span></div></div>
 <div class="wrap">
 <div class="titleblock">
-  <p class="eyebrow">Volatility · S&amp;P 500 options · delta-neutral</p>
+  <p class="eyebrow">Volatility · SPY options · delta-neutral</p>
   <h1>Sell the Premium, Skip the Herd</h1>
-  <p class="sub">Short S&amp;P 500 variance, delta-hedged, switched off when rates, credit, the dollar and oil start moving together.</p>
-  <p class="meta">Investment thesis · Felipe Jaramillo · Published 3 Dec 2026 · Tracked from the 2 Dec 2026 close</p>
+  <p class="sub">Short S&amp;P 500 variance, delta-hedged, switched off when rates, credit, the dollar and oil start moving together, and tested on eleven years of real option quotes.</p>
+  <p class="meta">Investment thesis · Felipe Jaramillo · Published 3 Dec 2026 · Revised 8 Dec 2026 after testing on real quotes · Live record from the 8 Dec 2026 close</p>
 </div>
 <nav id="nav"></nav>
 
 <!-- ============================== 1 THESIS ============================== -->
 <section class="page" id="pg-thesis" data-n="1" data-title="Thesis">
-<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but the premium shrinks when rates, credit, the dollar and oil start moving together. I sell delta-hedged at-the-money SPY options only when that cross-asset correlation is below its 80th percentile of the past year.</div>
+<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but the premium disappears when rates, credit, the dollar and oil start moving together. Each Friday I sell a delta-hedged one-month at-the-money SPY straddle, skip the weeks when that cross-asset correlation is in its top 20% of the past year, and size each trade inversely to implied variance.</div>
 
 <div class="label">In plain language</div>
-<p>Index options are insurance on the stock market, and insurance is usually overpriced. Since 2016 the VIX, the price of one month of S&amp;P insurance, has been higher than the volatility that actually followed on <b id="t_pos">…</b> of days. Selling that insurance, and hedging away the direction of the market, collects the gap.</p>
-<p>The insurance pays out when everything moves together. When one macro shock hits rates, credit, the dollar and oil at once, the stocks inside the index stop cancelling each other out, and the index moves as much as the insurance priced, or more. So I measure how tightly those four markets are moving, and stop selling when they lock together. The trade makes money if implied volatility stays above realized, whether the market goes up or down.</p>
+<p>Index options are insurance on the stock market, and insurance is usually overpriced. Selling it and hedging away the direction of the market collects the gap between the volatility options price and the volatility that shows up.</p>
+<p>The insurance pays out when everything moves together. When one macro shock hits rates, credit, the dollar and oil at once, the stocks inside the index stop cancelling each other out and the index moves as much as the insurance priced, or more. So I measure how tightly those four markets move, stand aside when they lock together, and sell smaller when volatility is already high.</p>
+<p>Testing this on twenty years of data and eleven years of real SPY option quotes changed the details (section 3): the premium is smaller at the money than the VIX suggests, the switch is the filter that holds up best out of sample, and sizing by implied variance adds to it. The edge is real but thin, so the live record is judged over years, not weeks.</p>
 
-<div class="label">How it runs every night</div>
+<div class="label">How it runs</div>
 <pre class="mermaid">
 flowchart LR
-  A[FRED, nightly] --> B[VIX and S&P 500]
-  A --> C[2y, 10y, IG, HY, dollar, oil]
-  B --> D["implied vs realized vol"]
-  C --> E["20-day cross-asset correlation"]
-  E --> F{"above its 80th<br/>percentile?"}
-  F -- yes --> G[stand aside]
-  F -- no --> H["sell 1M ATM SPY straddle,<br/>delta-hedge daily"]
-  D --> H
-  H --> I["P&L ≈ ½ΓS²(σ²impl − σ²real)"]
-  G --> J[wrong-if checks]
-  I --> J
+  A["FRED nightly:<br/>2y, 10y, IG, HY, dollar, oil"] --> E["20-day cross-asset<br/>correlation"]
+  E --> F{"top 20% of<br/>its past year?"}
+  F -- yes --> G[skip this week]
+  F -- no --> H["Friday: sell 1M ATM SPY straddle<br/>size = (typical vol / ATM vol)²"]
+  L["LSEG: SPY option quotes,<br/>ATM implied vol"] --> H
+  H --> I["delta-hedge daily,<br/>mark at mid, settle at expiry"]
+  I --> J["live record and<br/>wrong-if tests"]
+  G --> J
   J -. next night .-> A
 </pre>
 
 <div class="two">
   <div class="box"><h4>Predictions</h4><ul>
-    <li>The live record is positive over 6 and 12 months from inception.</li>
-    <li>Losing stretches cluster on days the switch is off or about to turn off; the switch avoids the worst ones.</li>
-    <li>The P&amp;L is not explained by the market: correlation with daily S&amp;P returns stays near zero, because the book is delta-hedged.</li>
+    <li>Over the next three years the live record is positive after costs, with trades sold at the bid.</li>
+    <li>Trades the switch keeps earn more than trades it skips (re-scored nightly on the last three years of real quotes).</li>
+    <li>The P&amp;L is not a market bet: the book is delta-hedged daily, so it should not track the S&amp;P's direction.</li>
   </ul></div>
   <div class="box"><h4>Wrong if</h4><ul>
-    <li>The average premium earned over the last 6 months turns negative.</li>
-    <li>Over the last 3 years, the premium in high-correlation regimes is no lower than in normal ones.</li>
-    <li>The last 3 months of P&amp;L fall below minus two monthly standard deviations.</li>
-  </ul><p class="note" style="margin:6px 0 0">Checked every night; status in section 2.</p></div>
+    <li>The average always-selling trade over the last 3 years falls below −20 bp of notional.</li>
+    <li>Over the last 3 years, trades the switch kept earned no more than trades it skipped.</li>
+    <li>The live record loses more than 200 bp of notional in 3 months.</li>
+  </ul><p class="note" style="margin:6px 0 0">Each threshold trips in about 5% of history, so a trip means something (section 7). Checked nightly on real quotes; status in section 2.</p></div>
 </div>
 
 <div class="label">Time horizon</div>
 <ul>
-<li><b>Each trade:</b> 21 trading days (1-month options), laddered daily, hedged daily.</li>
-<li><b>Switch-off spells:</b> about <b id="t_spell">…</b> trading days on average, so the book pauses in short stretches rather than whole months.</li>
-<li><b>The edge:</b> structural, from steady demand for crash insurance and limited dealer capacity. I expect it to last years; the first wrong-if test watches for it fading.</li>
+<li><b>Each trade:</b> 28 calendar days, one new trade each Friday, so about four overlap at any time; hedged daily.</li>
+<li><b>Switch-off spells:</b> about <b id="t_spell">…</b> trading days on average.</li>
+<li><b>Judging it:</b> years. The edge is small next to its noise: in history the 3-year average was below zero in about <b id="t_cal3y">…</b> of windows even though the long-run average was positive.</li>
 </ul>
 
 <div class="label">Tonight</div>
@@ -123,165 +121,151 @@ flowchart LR
 <!-- ============================== 2 LIVE ============================== -->
 <section class="page" id="pg-live" data-n="2" data-title="Live performance">
 <h2><span class="n">2</span>Live performance</h2>
-<p>The record starts at the 2 Dec 2026 close, the night before publication. Each night the book sells 1/21 of an at-the-money one-month SPY straddle if the switch is on. Costs of $15 per straddle are charged when it is opened; one full straddle is open once the ladder has run 21 days. Rows are frozen once published: later data revisions never rewrite them.</p>
-<ul>
-<li><b>Carry</b>: theta minus gamma each day (section 4), what the ladder earns if every rung is held to expiry. This is the premium the thesis is about.</li>
-<li><b>Mark-to-market</b>: every open rung repriced with Black-Scholes at that night's VIX − 2, plus the delta hedge. It adds the swings from implied vol moving, which wash out by expiry but are what a broker statement would show.</li>
-</ul>
-<div class="fig-title"><b>Table 1</b> · Daily record since inception, per straddle of notional</div>
+<p>From the 8 Dec 2026 close the record runs on <b>real SPY option quotes</b> from LSEG. Each Friday, if the switch is on, one at-the-money straddle expiring four weeks later is sold at the <b>bid</b>, sized by the rule, delta-hedged at every close with SPY at the Black-Scholes delta of each leg's own implied vol, marked at mid and settled at intrinsic. P&amp;L is in basis points of one straddle's notional; with weekly entries about four trades are open, so the cumulative line is scaled to one straddle open at a time. Trades are never re-sized or re-dated after the fact.</p>
+<div class="fig-title"><b>Table 1</b> · Live trades since 8 Dec 2026</div>
 <div style="overflow-x:auto"><table id="livetable"></table></div>
-<p class="source">Source: FRED (VIXCLS, SP500, DGS2, DGS10, BAMLC0A0CM, BAMLH0A0HYM2, DTWEXBGS, DCOILWTICO); author calculations.</p>
-<div class="two">
-  <div><div class="fig-title"><b>Figure 1</b> · Cumulative P&amp;L since inception: carry and mark-to-market ($ per straddle)</div><div class="chart sm"><canvas id="c_live"></canvas></div></div>
-  <div><div class="fig-title"><b>Figure 2</b> · VIX against realized vol since inception</div><div class="chart sm"><canvas id="c_live2"></canvas></div></div>
-</div>
-<p class="source">Source: FRED; author calculations.</p>
+<p class="source">Source: LSEG (SPY options, SPY, SPX 30-day ATM implied vol, CBOE COR1M); FRED; author calculations. Raw quotes are never published, only derived P&amp;L.</p>
+<div class="fig-title"><b>Figure 1</b> · Cumulative live P&amp;L, bp of notional, one straddle open</div>
+<div class="chart sm"><canvas id="c_live"></canvas></div>
+<p class="source">Shadow rule: the same trades, taken only when CBOE implied correlation is above its 1-year median (section 3, finding 9). Tracked, not traded.</p>
 
-<div class="fig-title"><b>Table 2</b> · Wrong-if tests, checked nightly</div>
+<div class="fig-title"><b>Table 2</b> · Wrong-if tests, checked nightly on real quotes</div>
 <table id="wtable"><tr><th>Wrong if</th><th class="n">Tonight</th><th class="n">Trips at</th><th>Status</th></tr></table>
-<p class="source">Two tests use the realized premium, which is only known 21 trading days later, so they always look back at least a month.</p>
 
-<h3>The tracker</h3>
+<div class="fig-title"><b>Figure 2</b> · Rolling check: the last three years of Friday trades, re-scored every night on real quotes (cumulative % of notional)</div>
+<div class="chart"><canvas id="c_roll"></canvas></div>
+<p class="source" id="roll_src">Source: LSEG; author calculations.</p>
+
+<h3>The switch and the market</h3>
 <p class="note">Shaded bands: switch off. Dashed lines: Fed decisions, dark when the 2-year yield moved 10 bp or more.</p>
-<div class="fig-title"><b>Figure 3</b> · Implied vs realized: VIX against the S&amp;P's trailing 1-month realized vol</div>
-<div class="chart"><canvas id="c1"></canvas></div>
-<p class="source">Source: FRED (VIXCLS, SP500); author calculations.</p>
-<div class="fig-title"><b>Figure 4</b> · The premium a seller earned: VIX minus the following month's realized vol</div>
-<div class="chart"><canvas id="c2"></canvas></div>
-<p class="source">Source: FRED; author calculations. The last 21 trading days are blank until their realized vol is known.</p>
-<div class="fig-title"><b>Figure 5</b> · The switch: cross-asset correlation as a percentile of its past year (off above 80%)</div>
+<div class="fig-title"><b>Figure 3</b> · The switch: cross-asset correlation as a percentile of its past year (off above 80%)</div>
 <div class="chart"><canvas id="c3"></canvas></div>
-<p class="source">Source: FRED (DGS2, DGS10, BAMLC0A0CM, BAMLH0A0HYM2, DTWEXBGS, DCOILWTICO); author calculations.</p>
+<p class="source">Source: FRED (DGS2, DGS10, BAMLC0A0CM, BAMLH0A0HYM2, DTWEXBGS, DCOILWTICO); author calculations. The value for each day uses data through the day before.</p>
+<div class="fig-title"><b>Figure 4</b> · VIX against the S&amp;P's trailing 1-month realized vol</div>
+<div class="chart"><canvas id="c1"></canvas></div>
+<p class="source">Source: FRED (VIXCLS, SP500); author calculations. The VIX sits about 3 points above at-the-money vol (section 3), so the gap in this chart overstates what a straddle seller collects.</p>
 </section>
 
-<!-- ============================== 3 EVIDENCE ============================== -->
-<section class="page" id="pg-evidence" data-n="3" data-title="Supporting data">
-<h2><span class="n">3</span>Supporting data</h2>
-<p>Three claims, each turned into a prediction that could fail, tested on 2016 to the present. Every day is used, with Newey–West standard errors, because each day's 21-day window overlaps the next and plain t-stats would overstate the evidence.</p>
-<pre class="mermaid">
-flowchart LR
-  O["Observation:<br/>VIX usually > realized vol"] --> H["Hypotheses<br/>H1, H2, H3"]
-  H --> P[Predictions]
-  P --> T["Tests on FRED data,<br/>2016 to now"]
-  T --> R{Supported?}
-  R -- "H1 yes, H2 promising" --> K["keep:<br/>premium + correlation switch"]
-  R -- "H3 no" --> X["drop the Fed-surprise switch,<br/>use the correlation level"]
-  X --> H
-  K --> M["live record and<br/>wrong-if tests"]
-</pre>
+<!-- ============================== 3 RESEARCH ============================== -->
+<section class="page" id="pg-research" data-n="3" data-title="Research">
+<h2><span class="n">3</span>Research: the thesis on real option prices</h2>
+<p>The first version of this page backtested the trade with the VIX as a stand-in for option prices and a closed-form P&amp;L formula. Its Sharpe was 0.16 with the switch and negative without it. Before trusting or discarding that, I rebuilt the test on what a trader would actually have paid:</p>
+<ul>
+<li><b>Real quotes:</b> 3,300 expired SPY option contracts from LSEG, every Friday from 2015, at the money and at 90/95/105/110% strikes, daily bid and ask to expiry.</li>
+<li><b>Real at-the-money vol:</b> LSEG's 30-day ATM implied vol for SPX and SPY since 2006, plus VIX3M, VIX9D, VVIX and CBOE implied correlation.</li>
+<li><b>Protocol:</b> rules designed from theory on 2006–2014 (a simulation validated against real quotes), then tested once on 2015–2026 real quotes sold at the bid; machine-learning challengers trained walk-forward; every result reported, including the ones that failed.</li>
+</ul>
 
-<div class="hyp">
-  <h3><span>H1 · The premium exists</span><span class="badge" id="h1b"></span></h3>
-  <dl class="grid"><dt>Prediction</dt><dd>VIX minus next-month realized vol is positive on average.</dd>
-  <dt>Test</dt><dd>Mean premium across all days, Newey–West t-stat (21 lags).</dd>
-  <dt>Result</dt><dd id="h1r">…</dd></dl>
-  <div class="two">
-    <div><div class="fig-title"><b>Figure 6</b> · Distribution of the premium earned (vol points)</div><div class="chart sm"><canvas id="c_hist"></canvas></div></div>
-    <div><div class="fig-title"><b>Figure 7</b> · Average premium by year</div><div class="chart sm"><canvas id="c_year"></canvas></div></div>
-  </div>
-  <p class="source">Source: FRED; author calculations. Most of the mass sits a few points above zero with a long left tail: the crash months.</p>
+<h3>Finding 1 · The VIX is not the price of an at-the-money option</h3>
+<p>The VIX averages <b id="f_gap">…</b> vol points above 30-day at-the-money implied vol (10th–90th percentile <span id="f_gaprange">…</span>), because it includes out-of-the-money puts. The old backtest assumed 2. Measured against at-the-money vol, the premium a straddle seller faces is <b id="f_atmprem">…</b> vol points on average, against <b id="f_vixprem">…</b> for the VIX.</p>
+<div class="fig-title"><b>Figure 5</b> · VIX minus 30-day at-the-money implied vol, average by year (vol points)</div>
+<div class="chart sm"><canvas id="r_gap"></canvas></div>
+<p class="source">Source: LSEG (.VIX, SPXATMIV.U); author calculations.</p>
+
+<h3>Finding 2 · The premium lives in the puts</h3>
+<div class="fig-title"><b>Table 3</b> · Implied vol at entry against realized vol to expiry, SPY one-month options, 2015–2026</div>
+<table id="t_legs"></table>
+<p class="source">Source: LSEG; author calculations. Out-of-the-money puts carry most of the premium; at the money it is half a vol point; out-of-the-money calls are cheap. Spreads are a large share of premium in the wings.</p>
+
+<h3>Finding 3 · The old P&amp;L formula was wrong, in the other direction</h3>
+<p id="f_valid">…</p>
+
+<h3>Finding 4 · What predicts the trade, 2006–2026</h3>
+<p>Each signal is measured the day before entry; the target is the trade's P&amp;L. With 14 signals tested, a single t-stat needs to clear about 2.9 to survive a multiple-testing correction, and none does on its own, so the rules below come from theory, not from this table.</p>
+<div class="fig-title"><b>Table 4</b> · Signal against next-month hedged-straddle P&amp;L (simulated on real ATM vol, 1,050 Friday trades)</div>
+<div style="overflow-x:auto"><table id="t_sig"></table></div>
+<p class="source">Newey–West t-stats (4 lags, trades overlap). Quintiles: average P&amp;L in bp, lowest to highest signal value.</p>
+
+<h3>Finding 5 · Out of sample, the switch is the filter that holds</h3>
+<div class="fig-title"><b>Table 5</b> · Rules designed on 2006–2014, tested on 2015–2026 real quotes sold at the bid</div>
+<div style="overflow-x:auto"><table id="t_proto"></table></div>
+<p class="source">Annual return, volatility and drawdown in % of one straddle's notional with about one straddle open. ML: ridge, logistic and gradient-boosted trees on all 14 signals, refit every quarter on data ending five weeks before, trade when the forecast is positive.</p>
+<p>The cross-asset correlation switch is the best filter on real quotes, and no machine-learning model beats it: with about 140 independent months, a rule from theory generalizes better than a model fit to the noise. The term-structure filter looked best in the design years and faded in the test, which is exactly the overfitting this protocol is meant to catch.</p>
+
+<h3>Finding 6 · The switch helps every hedged structure</h3>
+<div class="fig-title"><b>Table 6</b> · Structures on real quotes at the bid, 2015–2026: always selling against the switch</div>
+<div style="overflow-x:auto"><table id="t_struct"></table></div>
+<p class="source">Source: LSEG; author calculations.</p>
+
+<h3>Finding 7 · Sizing by implied variance adds to it</h3>
+<p>Moreira and Muir (2017) show that scaling exposure inversely to variance improves risk-adjusted returns because volatility is persistent while expected returns are not. For a short-vol book: sell less when implied vol is high relative to its past year, more when it is low.</p>
+<div class="eq">$$\text{size}_t \;=\; \min\!\left(2,\;\max\!\left(0.25,\;\left(\frac{\tilde\sigma_{t-1}}{\sigma^{\text{ATM}}_{t-1}}\right)^{2}\right)\right), \qquad \tilde\sigma_{t-1} = \text{median ATM vol over the past year}$$</div>
+<div class="fig-title"><b>Table 7</b> · The same trade, step by step</div>
+<div style="overflow-x:auto"><table id="t_final"></table></div>
+<div class="two">
+  <div><div class="fig-title"><b>Figure 6</b> · Real quotes at the bid, 2015–2026 (cumulative % of notional)</div><div class="chart sm"><canvas id="r_curve_real"></canvas></div></div>
+  <div><div class="fig-title"><b>Figure 7</b> · Simulated on real ATM vol, 2006–2026</div><div class="chart sm"><canvas id="r_curve_syn"></canvas></div></div>
 </div>
+<p class="source">Source: LSEG; FRED; author calculations. The simulation tracks real-quote P&amp;L with correlation 0.95 and is slightly conservative.</p>
 
-<div class="hyp">
-  <h3><span>H2 · The premium shrinks when markets move together</span><span class="badge" id="h2b"></span></h3>
-  <dl class="grid"><dt>Prediction</dt><dd>The premium is smaller, and negative more often, when cross-asset correlation is high.</dd>
-  <dt>Test</dt><dd>Premium and straddle P&amp;L regressed on a top-20%-correlation dummy, Newey–West t-stats; premium by correlation quintile.</dd>
-  <dt>Result</dt><dd id="h2r">…</dd></dl>
-  <div class="two">
-    <div><div class="fig-title"><b>Figure 8</b> · Average premium by correlation quintile (vol points)</div><div class="chart sm"><canvas id="c_bkt"></canvas></div></div>
-    <div><div class="fig-title"><b>Figure 9</b> · Share of days the premium was negative, by quintile</div><div class="chart sm"><canvas id="c_neg"></canvas></div></div>
-  </div>
-  <p class="source">Source: FRED; author calculations. Quintiles of the trailing one-year percentile; the top quintile is where the switch is off.</p>
-</div>
+<h3>Finding 8 · How sure is this?</h3>
+<ul id="f_stats"></ul>
 
-<div class="hyp">
-  <h3><span>H3 · Fed surprises push correlation up</span><span class="badge" id="h3b"></span></h3>
-  <dl class="grid"><dt>Prediction</dt><dd>After a Fed decision that moves the 2-year yield 10 bp or more, cross-asset correlation rises more than after quiet meetings. This was the original switch, from my independent study.</dd>
-  <dt>Test</dt><dd>Change in the correlation index from the day before the decision to 5 days after.</dd>
-  <dt>Result</dt><dd id="h3r">…</dd></dl>
-</div>
-<p>H3 failing is why the switch uses the correlation <i>level</i>, not Fed events. The Fed switch stays in Table 3 so the comparison is visible; nothing else was tried. The research question behind H3 probably needs intraday Fed shock series and DCC-GARCH, which is the plan for the independent study.</p>
+<h3>Finding 9 · What the switch cannot see, and a candidate fix</h3>
+<p>October and November 2026 were the worst months in the real-quote sample: Friday trades lost <b id="f_oct">…</b> and <b id="f_nov">…</b> bp on average as an AI and semiconductor selloff pushed realized vol to 30 with implied at 12–18. Rates, credit, the dollar and oil barely moved together, so the switch stayed on. Inverse-variance sizing made it worse: implied vol was near its lows, so the rule sold close to 2x.</p>
+<div class="fig-title"><b>Figure 8</b> · Average P&amp;L per Friday trade by entry month, 2026 (real quotes, bp)</div>
+<div class="chart sm"><canvas id="r_2026"></canvas></div>
+<p>Driessen, Maenhout and Vilkov (2009) find that the index variance premium is mostly a price for correlation risk. Splitting the simulated history by realized macro co-movement and by how expensive correlation is (CBOE COR1M) gives the cleanest pattern in the study:</p>
+<div class="fig-title"><b>Table 8</b> · Average P&amp;L per trade (bp), 2006–2026, by realized co-movement and implied correlation</div>
+<table id="t_2x2"></table>
+<p>Sell when correlation is expensive but markets are not actually moving together; stand aside when it is being realized. That would have skipped the two worst October entries. It was found after looking at the data, so it is tracked live as a shadow rule (Figure 1) and adopted only if it keeps beating the thesis rule.</p>
 
-<h3>Backtest, 2016 to now</h3>
-<p>One delta-hedged short ATM SPY straddle ladder, priced with the formula in section 4. Implied vol = VIX − 2 points (the VIX includes out-of-the-money puts, so it sits above at-the-money vol); costs $15 per straddle.</p>
-<div class="fig-title"><b>Figure 10</b> · Cumulative P&amp;L per straddle</div>
-<div class="chart"><canvas id="c4"></canvas></div>
-<p class="source">Source: FRED; author calculations.</p>
-<div class="fig-title"><b>Figure 11</b> · Drawdown from the running peak</div>
-<div class="chart sm"><canvas id="c5"></canvas></div>
-<p class="source">Source: FRED; author calculations.</p>
-<div class="fig-title"><b>Table 3</b> · The same book under each switch</div>
-<table id="ptable"></table>
-<p class="source">Monthly P&amp;L per straddle of notional. Highlighted: the rule used for the live record. Sharpe annualised from monthly P&amp;L.</p>
-<h3>After costs: rough alpha</h3>
-<ul id="alpha_notes"></ul>
-<div class="fig-title"><b>Table 4</b> · Sensitivity to the biggest assumption: how far at-the-money vol sits below the VIX</div>
-<table id="htable"></table>
-<p class="source">Always-selling version. Each point of that gap is worth about $90 per straddle per month, more than the edge itself. Next step: replace the VIX with real at-the-money SPY implied vol from LSEG, which the nightly order bot already pulls.</p>
+<h3>Hypotheses</h3>
+<div class="hyp"><h3><span>H1 · There is a premium to sell</span><span class="badge b-good">supported, mostly in the puts</span></h3>
+<p style="margin:0">VIX minus realized: +3.5 vol points, positive 83% of the time. At the money: +0.2, positive 65%. Hedged straddles at the bid still earn about +6 bp per trade on real quotes, because realized variance arrives in big moves when a straddle's gamma has already shrunk.</p></div>
+<div class="hyp"><h3><span>H2 · The premium disappears when markets move together</span><span class="badge b-good">supported over 20 years; promising on real quotes</span></h3>
+<p style="margin:0" id="h2r">…</p></div>
+<div class="hyp"><h3><span>H3 · Fed surprises push correlation up</span><span class="badge" id="h3b"></span></h3>
+<p style="margin:0" id="h3r">…</p></div>
 </section>
 
 <!-- ============================== 4 THEORY ============================== -->
 <section class="page" id="pg-theory" data-n="4" data-title="Theory">
 <h2><span class="n">4</span>Theory</h2>
 <h3>What is being sold</h3>
-<p>The variance risk premium: implied vol today against the vol the index realizes over the option's life.</p>
-<div class="eq">$$\text{VRP}_t \;=\; \sigma^{\text{impl}}_t \;-\; \sigma^{\text{real}}_{t\to t+21}, \qquad \sigma^{\text{real}}_{t\to t+21} \;=\; \sqrt{\tfrac{252}{21}\textstyle\sum_{s=t+1}^{t+21} r_s^2}$$</div>
-<p>It is a risk premium, not a pricing error. Index puts are the cheapest portfolio insurance there is, so demand is steady; dealers who sell them carry crash risk on limited balance sheets and charge for it.</p>
-<h3>Why a delta-hedged short option earns exactly that</h3>
-<p>Short one option, hedge its delta with stock, rebalance daily. To second order the delta terms cancel, and each day is theta against gamma:</p>
+<p>The variance risk premium: implied variance today against the variance the index realizes over the option's life (Carr and Wu, 2009).</p>
+<div class="eq">$$\text{VRP}_t \;=\; \sigma^{\text{impl}}_t \;-\; \sigma^{\text{real}}_{t\to T}, \qquad \sigma^{\text{real}}_{t\to T} \;=\; \sqrt{\tfrac{252}{n}\textstyle\sum_{s=t+1}^{T} r_s^2}$$</div>
+<p>It is a risk premium, not a pricing error. Index puts are the cheapest portfolio insurance there is, so demand is steady; dealers who sell them carry crash risk on limited balance sheets and charge for it. That is why the premium sits in the puts (Table 3; Bakshi and Kapadia, 2003).</p>
+<h3>Why a delta-hedged short option earns it</h3>
+<p>Short one option, hedge its delta, rebalance daily. To second order the delta terms cancel and each day is theta against gamma:</p>
 <div class="eq">$$d\Pi_t \;=\; \tfrac12\,\Gamma_t\,S_t^2\left(\sigma_{\text{impl}}^2 - \sigma_{\text{real},t}^2\right)dt$$</div>
-<p>Theta pays \(\tfrac12\Gamma S^2\sigma_{\text{impl}}^2\) a day, gamma costs \(\tfrac12\Gamma S^2\sigma_{\text{real}}^2\), and direction drops out. Over a month, for an at-the-money straddle with vega \(\mathcal V\):</p>
-<div class="eq">$$\Pi \;\approx\; \mathcal V\,\frac{\sigma_{\text{impl}}^2-\bar\sigma_{\text{real}}^2}{2\,\sigma_{\text{impl}}}$$</div>
-<p>It is linear in variance, not vol, so one month where realized doubles costs far more than a quiet month earns. That convexity is the whole risk of the trade.</p>
+<p>The weight on each day's variance is \(\Gamma_t S_t^2\), and gamma is largest when the price is near the strike. A large move pushes the price away from the strike, so the days with the biggest realized variance get less weight than a constant-gamma formula assumes. That is why the old closed-form backtest, \(\Pi \approx \mathcal V(\sigma_i^2-\bar\sigma_r^2)/2\sigma_i\), overstated crash losses (Finding 3), and why the record is now computed from the daily hedge itself.</p>
 <h3>Why correlation is the enemy</h3>
-<p>An index is a portfolio, so its variance sums every pair's covariance:</p>
 <div class="eq">$$\sigma_I^2 \;=\; \sum_i\sum_j w_i w_j\,\rho_{ij}\,\sigma_i\sigma_j \;\approx\; \bar\rho\,\bar\sigma^2, \qquad \frac{\partial \sigma_I^2}{\partial \bar\rho} \;=\; \bar\sigma^2 > 0$$</div>
-<p>Selling index variance is partly selling correlation. In a normal market single-stock moves cancel and realized index vol stays low. When one macro shock drives everything, \(\bar\rho\) jumps, the cancelling stops, and realized index variance catches up with implied.</p>
-<h3>Measuring "everything moving together"</h3>
-<p>The panel from my independent study: daily changes in the 2y and 10y yields, IG and HY spreads, and log changes in the dollar and oil. The VIX is left out, so the switch doesn't reuse what it times.</p>
-<div class="eq">$$D_t \;=\; \frac{2}{k(k-1)}\sum_{i&lt;j}\left|\hat\rho_{ij,t}\right| \quad (20\text{-day window}), \qquad s_t \;=\; \mathbb 1\!\left\{\hat F_{t-1}(D_{t-1}) \le 0.8\right\}$$</div>
-<p>\(\hat F\) is the empirical distribution of \(D\) over the trailing 252 days. The decision at today's close uses \(D\) through <i>yesterday</i>, because FRED posts yields, spreads, the dollar and oil after the equity close. \(s_t=1\) means sell, \(s_t=0\) means stand aside. The 80% cutoff was set once and not tuned.</p>
+<p>Selling index variance is partly selling correlation. In a normal market single-stock moves cancel; when one macro shock drives everything, \(\bar\rho\) jumps and realized index variance catches up with implied. The premium for bearing that risk shows up in implied correlation (Driessen, Maenhout and Vilkov, 2009), which is why expensive correlation pays when it is not realized (Table 8).</p>
+<h3>The switch and the size</h3>
+<div class="eq">$$D_t = \frac{2}{k(k-1)}\sum_{i&lt;j}\left|\hat\rho_{ij,t}\right|, \qquad s_t = \mathbb 1\!\left\{\hat F_{t-1}(D_{t-1}) \le 0.8\right\}, \qquad q_t = s_t\cdot\text{clip}\!\left(\left(\tilde\sigma_{t-1}/\sigma^{\text{ATM}}_{t-1}\right)^2,\,0.25,\,2\right)$$</div>
+<p>\(D\) is the 20-day mean absolute correlation of daily changes in the 2y and 10y yields, IG and HY spreads, the dollar and oil (the VIX is left out so the switch does not reuse what it times). \(\hat F\) is its empirical distribution over the past year. Everything uses data through the day before the trade. The 80% cutoff was set once and not tuned.</p>
 </section>
 
 <!-- ============================== 5 OTHER WAYS ============================== -->
 <section class="page" id="pg-other" data-n="5" data-title="Other ways to implement it">
 <h2><span class="n">5</span>Other ways to implement it</h2>
-<p>The live record uses a delta-hedged straddle because it measures the premium most directly. The same view can be traded three other ways, each with different risks.</p>
-
-<h3>A · Iron condor instead of a hedged straddle</h3>
-<p>Sell an out-of-the-money put and call, buy further-out wings, no daily hedging. The loss is capped by the wings, at the cost of a smaller credit.</p>
-<ul><li><b>Structure:</b> one month out, sell the 4% out-of-the-money put and call, buy the 8% wings. Repeat each month while the switch is on.</li>
-<li><b>Collateral:</b> the maximum loss is held as margin, so the risk is known when the trade is opened.</li></ul>
-<div class="fig-title"><b>Table 5</b> · Profit at expiry per share, SPY at today's level</div>
-<table id="ctable"></table>
-<p class="source" id="csrc">Black-Scholes, 30 days, illustrative prices, not quotes.</p>
-<div class="two">
-  <div class="box"><h4>Better than the hedged straddle when</h4><ul><li>A crash hits: the wings cap the loss.</li><li>Daily hedging is impractical, as in a retail account.</li><li>The market drifts sideways: the condor keeps its full credit.</li></ul></div>
-  <div class="box"><h4>Worse when</h4><ul><li>Realized vol is low but the index trends past a short strike.</li><li>The premium is thin: wings cost a large share of the credit.</li><li>It is not delta-neutral between strikes, so it carries some direction.</li></ul></div>
+<p>Table 6 tested the main alternatives on real quotes. The at-the-money straddle stays the main instrument because it is the most direct trade on the premium and its results are stable across 2015–2020 and 2021–2026. The alternatives:</p>
+<div class="three">
+  <div class="box"><h4>A · Delta-hedged 95/105 strangle</h4><p style="margin:0">Sells the wings, where the premium is. With the switch and sizing it had the best Sharpe on real quotes (0.84), but almost all of it came after 2021 (Sharpe 2.07 in 2021–2026, 0.24 in 2015–2020), when the gap between the VIX and at-the-money vol widened. Worth adding if that regime persists.</p></div>
+  <div class="box"><h4>B · Index put-write</h4><p style="margin:0">Selling unhedged 95% puts had a Sharpe of 0.74, the highest of any unhedged trade, but it is long the market (drawdown −13.5%). It collects the put premium plus the equity premium, which is a different bet from this thesis.</p></div>
+  <div class="box"><h4>C · Iron condor</h4><p style="margin:0">Capping the loss with 90/110 wings costs most of the credit: Sharpe 0.09 always, 0.02 with the switch. Spreads on the wings are 5–35% of premium (Table 3), which is where the edge goes.</p></div>
 </div>
-
-<h3>B · Index put-writing</h3>
-<p>Sell one-month cash-secured S&amp;P puts each month, the way the CBOE PUT index does. It collects most of the same premium and needs no hedging, but it is long the market: it is my HW4 wheel on the index. It gives up the direction-neutral part of the thesis.</p>
-
-<h3>C · Variance swaps or short VIX futures</h3>
-<p>The purest form: a variance swap pays exactly implied minus realized variance, with no options or hedging. Short VIX futures also earn the roll-down while the VIX curve slopes up. Variance swaps are institutional-only, and VIX futures carry jump risk with no cap, so for a small account this is how a vol fund would express the view rather than a retail trade.</p>
+<p>Variance swaps and short VIX futures would express the view directly, but are not available in a retail account.</p>
 </section>
 
 <!-- ============================== 6 MACRO ============================== -->
 <section class="page" id="pg-macro" data-n="6" data-title="Macro and catalysts">
 <h2><span class="n">6</span>Macro and catalysts</h2>
 <div class="three">
-  <div class="box"><h4>Rates</h4><p style="margin:0">The Fed has held 3½ to 3¾% since the start of the year, close to its estimate of neutral. A hawkish surprise that drags bonds, credit and the dollar together raises cross-asset correlation, which is when the switch turns off. On its own, a Fed-event switch did not help (H3).</p></div>
-  <div class="box"><h4>The November tech selloff</h4><p style="margin:0">Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. <span id="m_sent"></span> A selloff that stays inside AI and semis, without spilling into credit and rates, keeps correlation low, so the book keeps selling into it.</p></div>
-  <div class="box"><h4>Credit and financing</h4><p style="margin:0">Correlation sits at the <b id="m_dep">…</b> percentile, so the switch is <b id="m_sw">…</b>. Margin on a short straddle is about 20% of notional (<b id="m_margin">…</b> per SPY straddle). The collateral earns T-bill interest, so rate cuts trim total return, not the edge.</p></div>
+  <div class="box"><h4>Rates</h4><p style="margin:0">The Fed has held 3½ to 3¾% since the start of the year. A hawkish surprise that drags bonds, credit and the dollar together raises cross-asset correlation, which is when the switch turns off. Fed surprises alone did not predict correlation (H3).</p></div>
+  <div class="box"><h4>The tech selloff</h4><p style="margin:0">Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. The October–November selloff stayed inside equities, which is the case the switch cannot see (Finding 9). Implied correlation is the candidate fix being tracked.</p></div>
+  <div class="box"><h4>Switch and size now</h4><p style="margin:0">Correlation sits at the <b id="m_dep">…</b> percentile of its past year, so Friday's entry is <b id="m_sw">…</b>; if taken, the size would be <b id="m_size">…</b>x. Margin on a short straddle is about 20% of notional (<b id="m_margin">…</b> per SPY straddle), and the collateral earns T-bill interest.</p></div>
 </div>
 <h3>What breaks it</h3>
-<p>A broad risk-off (spreads widening, the dollar jumping, equities falling together) turns the switch off, which is the design working. The real danger is a crash that starts inside equities before correlation reacts: the switch lags by days, and a short straddle loses on gamma in that gap. Position size and the losing-streak test matter more than the switch.</p>
-<div class="fig-title"><b>Table 6</b> · Catalysts ahead</div>
+<p>A broad risk-off (spreads widening, the dollar jumping, everything falling together) turns the switch off, which is the design working. The danger is a crash that starts inside equities while macro correlation stays calm, like October 2026: the switch does not react and a short straddle loses on gamma. Position size and the losing-streak test matter more than the switch there.</p>
+<div class="fig-title"><b>Table 9</b> · Catalysts ahead</div>
 <table>
 <tr><th>Date</th><th>Event</th><th>Why it matters here</th></tr>
 <tr><td>9 Dec 2026</td><td>FOMC decision, 2 pm ET, with projections</td><td>A surprise that moves the 2-year yield 10 bp or more is marked on the tracker; watch whether correlation follows.</td></tr>
-<tr><td>18 Dec 2026</td><td>Monthly options expiry</td><td>Large open interest rolls off; realized vol often shifts around expiry as dealer hedging unwinds.</td></tr>
+<tr><td>11 Dec 2026</td><td>First Friday entry of the live record</td><td>Taken only if the switch is on at the 10 Dec reading.</td></tr>
+<tr><td>18 Dec 2026</td><td>Monthly options expiry</td><td>Large open interest rolls off; dealer hedging flows change around expiry.</td></tr>
 </table>
 <p class="source">Source: Federal Reserve FOMC calendar; options expiry is the third Friday of the month.</p>
 </section>
@@ -290,27 +274,34 @@ flowchart LR
 <section class="page" id="pg-method" data-n="7" data-title="Methodology">
 <h2><span class="n">7</span>Methodology</h2>
 <dl class="grid">
-<dt>Data</dt><dd>FRED, daily, 2016 to the present: VIX (<code>VIXCLS</code>), S&amp;P 500 (<code>SP500</code>), 2y and 10y Treasury (<code>DGS2</code>, <code>DGS10</code>), IG and HY spreads (<code>BAMLC0A0CM</code>, <code>BAMLH0A0HYM2</code>; FRED keeps three years, so earlier the index uses the other four series), broad dollar (<code>DTWEXBGS</code>), WTI (<code>DCOILWTICO</code>). Backups if FRED throttles the runner: CBOE for the VIX, Stooq for the S&amp;P.</dd>
-<dt>Realized vol</dt><dd>\(\sqrt{252/21\cdot\sum r^2}\) over 21 trading days, \(r\) the daily log return of the S&amp;P 500.</dd>
-<dt>Premium earned</dt><dd>VIX at the close minus realized vol over the next 21 trading days.</dd>
-<dt>Correlation index</dt><dd>20-day mean absolute pairwise correlation of daily changes in the panel, each change taken on the days that market actually printed (a series FRED has not posted yet never counts as a zero move); percentile against the trailing 252 days.</dd>
-<dt>Switch</dt><dd>Off when the previous day's percentile is above 80%. Set once, not tuned. No same-day macro data, so no look-ahead.</dd>
-<dt>Fed surprise</dt><dd>Decision day with an absolute 2-year yield move of 10 bp or more, close to close.</dd>
-<dt>P&amp;L</dt><dd>Delta-hedged short at-the-money straddle, SPY ≈ S&amp;P / 10, implied vol = VIX − 2 points, held 21 days, one new straddle of 1/21 size each day the switch is on. Backtest: \(\Pi \approx \mathcal V(\sigma_i^2-\bar\sigma_r^2)/2\sigma_i\). Live record: daily theta minus gamma per open rung, at that day's Black-Scholes gamma and the vol the rung was sold at; plus a Black-Scholes mark-to-market view.</dd>
-<dt>Costs</dt><dd>$15 per straddle: half the bid-ask on two legs plus daily hedge trades.</dd>
-<dt>Tests</dt><dd>OLS on all days with Newey–West standard errors, 21 lags.</dd>
-<dt>Code checks</dt><dd>Run before every nightly update, on synthetic data (<code>src/test_tracker.py</code>): the switch never moves when later data changes; unposted data carries the last real value; published rows stay frozen; the carry formula matches an exact daily delta hedge (unbiased, 0.98 correlation over 200 simulated months).</dd>
-<dt>Not modelled</dt><dd>Real option quotes and the volatility skew, early exercise, interest on collateral, margin calls, taxes.</dd>
+<dt>Data</dt><dd>LSEG: expired and live SPY option quotes (daily bid/ask), SPY, SPX and SPY 30-day ATM implied vol (SPXATMIV.U), VIX, VIX3M, VIX9D, VVIX, CBOE implied correlation (COR1M). FRED: 2y and 10y Treasury, IG and HY spreads, broad dollar, WTI, VIX, S&amp;P 500. LSEG data is pulled inside GitHub Actions; research pulls are encrypted before they leave the runner, and only derived numbers are published.</dd>
+<dt>Trade</dt><dd>Friday close (Thursday on holidays): sell one SPY call and put at the strike nearest the close, expiring the Friday four weeks later, at the bid. Hedge at each close with SPY at the Black-Scholes delta of each leg's implied vol (rate 3.75%, dividend yield 1.3%), $0.01 per share traded, dividends accrued on the hedge. Mark at mid; settle at intrinsic.</dd>
+<dt>Switch</dt><dd>Off when the previous day's correlation index is above the 80th percentile of its past year. Correlation changes are taken on the days each market actually printed, so a series FRED has not posted yet never counts as a zero move.</dd>
+<dt>Size</dt><dd>(median ATM vol over the past year / ATM vol the day before)², between 0.25x and 2x.</dd>
+<dt>Research protocol</dt><dd>Signals and rules designed on 2006–2014 with a simulated hedge on real ATM vol (correlation 0.95 with real-quote P&amp;L); tested once on 2015–2026 real quotes. Newey–West standard errors; block bootstrap for the Sharpe gain; deflated Sharpe ratio for the 138 variants tried.</dd>
+<dt>Wrong-if calibration</dt><dd>Thresholds set so each test trips in about 5% of history. A 6-month average below zero, the original test, happened <span id="m_cal6">…</span> of the time in history and was dropped as uninformative.</dd>
+<dt>Live record</dt><dd>Starts 8 Dec 2026 on real quotes. Settled trades are stored as derived P&amp;L and never recomputed, so only open trades are requested from LSEG each night. A first record from 2–7 Dec used the VIX as a proxy for option prices; it was retired on 8 Dec when the research showed that proxy is biased.</dd>
+<dt>Code checks</dt><dd>Before every nightly run: the switch never moves when later data changes; unposted data carries the last real value; the trade schedule, the sizing (no look-ahead) and the hedge replay (a fairly priced straddle earns about zero) are tested on synthetic data.</dd>
+<dt>Not modelled</dt><dd>Early exercise of American options near expiry, intraday hedging, margin calls, taxes, and the gap between the 4:00 pm SPY close and the 4:15 pm option close.</dd>
 </dl>
+<h3>References</h3>
+<ul class="note">
+<li>Bailey, D. and López de Prado, M. (2014). The deflated Sharpe ratio. <i>Journal of Portfolio Management</i>.</li>
+<li>Bakshi, G. and Kapadia, N. (2003). Delta-hedged gains and the negative market volatility risk premium. <i>Review of Financial Studies</i>.</li>
+<li>Carr, P. and Wu, L. (2009). Variance risk premiums. <i>Review of Financial Studies</i>.</li>
+<li>Cheng, I.-H. (2019). The VIX premium. <i>Review of Financial Studies</i>.</li>
+<li>Corsi, F. (2009). A simple approximate long-memory model of realized volatility. <i>Journal of Financial Econometrics</i>.</li>
+<li>Driessen, J., Maenhout, P. and Vilkov, G. (2009). The price of correlation risk: evidence from equity options. <i>Journal of Finance</i>.</li>
+<li>Moreira, A. and Muir, T. (2017). Volatility-managed portfolios. <i>Journal of Finance</i>.</li>
+</ul>
 <h3>Reproduce</h3>
 <pre>git clone https://github.com/felipejpenagos/fintech535 &amp;&amp; cd fintech535
-pip install pandas numpy
-python3 final-thesis/src/test_tracker.py   # offline checks
-python3 final-thesis/src/tracker.py        # FRED → final-thesis/tracker.json
-# runs nightly: .github/workflows/thesis_tracker.yml</pre>
+python3 final-thesis/src/test_tracker.py && python3 final-thesis/src/test_live_quotes.py
+python3 final-thesis/src/tracker.py          # FRED → tracker.json (switch, charts)
+python3 final-thesis/src/live_quotes.py      # LSEG → quotes.json (needs LSEG secrets)
+# research: research/analysis/ (data via .github/workflows/research_fetch.yml)</pre>
 </section>
 </div>
-
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -330,106 +321,98 @@ addEventListener('hashchange',()=>{show();window.scrollTo(0,document.querySelect
 const $=id=>document.getElementById(id),set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
 const TK=dark?'#9198a1':'#595959',GD=dark?'#2c2c2a':'#e6e6e6',NAVY=dark?'#6e9eea':'#1f3864',BLUE=dark?'#3987e5':'#4472c4',ORG=dark?'#d95926':'#ed7d31',
       GRN=dark?'#199e70':'#70ad47',RED=dark?'#e66767':'#c00000',GRY='#7f7f7f',LGRY='#bfbfbf';
-const usd=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString(),usd2=v=>(v<0?'-$':'$')+Math.abs(v).toFixed(2),pct=v=>Math.round(v*100)+'%',sg=v=>(v>0?'+':'')+v;
+const usd=v=>(v<0?'-$':'$')+Math.abs(Math.round(v)).toLocaleString(),pct=v=>Math.round(v*100)+'%',sg=v=>(v>0?'+':'')+v,f2=v=>v==null?'·':(+v).toFixed(2);
 const badge=(id,cls,txt)=>{const e=$(id);e.className='badge '+cls;e.textContent=txt};
-// Black-Scholes for Table 5
-const Nc=x=>{const t=1/(1+0.2316419*Math.abs(x)),d=0.3989423*Math.exp(-x*x/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-p:p};
-const bs=(S,K,T,r,v,put)=>{const d1=(Math.log(S/K)+(r+v*v/2)*T)/(v*Math.sqrt(T)),d2=d1-v*Math.sqrt(T),c=S*Nc(d1)-K*Math.exp(-r*T)*Nc(d2);return put?c-S+K*Math.exp(-r*T):c};
+const base=(yfmt,leg=true)=>({responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+  plugins:{legend:{display:leg,labels:{color:TK,boxWidth:12}},tooltip:{callbacks:{label:c=>(c.dataset.label||'')+': '+(c.parsed.y==null?'n/a':yfmt(c.parsed.y))}}},
+  scales:{x:{ticks:{color:TK,maxTicksLimit:10},grid:{display:false}},y:{ticks:{color:TK,callback:yfmt},grid:{color:GD}}}});
+const line=(id,labels,sets,fmt,leg=true)=>new Chart($(id),{type:'line',data:{labels,datasets:sets.map(([l,d,c,w,dash])=>({label:l,data:d,borderColor:c,borderWidth:w||1.8,borderDash:dash||[],pointRadius:labels.length<40?3:0}))},options:base(fmt,leg)});
+const get=u=>fetch(u+'?t='+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null);
 
-fetch('tracker.json?t='+Date.now()).then(r=>r.json()).then(D=>{
-  const N=D.now,E=D.evidence,P=D.perf,C=D.charts,T=D.tests;
-  set('asof',N.date);set('t_pos',pct(E.vrp_positive));
-  let spells=[],run=0;C.on.forEach(o=>{if(!o)run++;else if(run){spells.push(run);run=0}});if(run)spells.push(run);
-  set('t_spell',spells.length?Math.round(spells.reduce((a,b)=>a+b,0)/spells.length):'n/a');
-  $('cards').innerHTML=[['VIX',N.vix.toFixed(1)],['Realized vol, 1M',N.rv_trail.toFixed(1)],['Implied − realized',sg(N.vrp_trail.toFixed(1))],
-    ['Correlation pct',pct(N.dep_pct_1y)],['Switch, next close',N.switch==='ON'?'on, selling':'off, aside'],['Next Fed',N.next_fomc||'n/a']]
-    .map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
-
-  // live record
-  const Lv=D.live||[];
-  let lt='<tr><th>Date</th><th class="n">S&amp;P 500</th><th class="n">Return</th><th class="n">VIX</th><th class="n">Realized 1M</th><th class="n">Corr. pct (prior day)</th><th>Switch</th><th class="n">Open</th><th class="n">Carry</th><th class="n">Carry, cum.</th><th class="n">Mark-to-market, cum.</th></tr>';
-  lt+=Lv.slice().reverse().map(r=>`<tr><td>${r.date}</td><td class="n">${r.spx.toLocaleString(undefined,{maximumFractionDigits:0})}</td><td class="n ${r.ret<0?'neg':''}">${r.ret==null?'·':sg(r.ret.toFixed(2))+'%'}</td><td class="n">${r.vix.toFixed(1)}</td><td class="n">${r.rv.toFixed(1)}</td><td class="n">${r.dep_pct==null?'·':pct(r.dep_pct)}</td><td class="${r.switch==='ON'?'ok':'no'}">${r.switch.toLowerCase()}</td><td class="n">${r.open}/21</td><td class="n ${r.pnl<0?'neg':''}">${usd2(r.pnl)}</td><td class="n ${r.cum<0?'neg':''}">${usd2(r.cum)}</td><td class="n ${(r.mtm_cum||0)<0?'neg':''}">${r.mtm_cum==null?'·':usd2(r.mtm_cum)}</td></tr>`).join('');
-  if(Lv.length<=1)lt+='<tr><td colspan="11" class="note">Day 1. The first straddle rung was sold at the 2 Dec close; daily P&amp;L starts accruing from the next session.</td></tr>';
-  $('livetable').innerHTML=lt;
-
-  // hypotheses
-  badge('h1b',T.h1.t>2?'b-good':'b-bad',T.h1.t>2?'supported':'not supported');
-  set('h1r',`Mean ${T.h1.mean.toFixed(2)} vol points (standard error ${T.h1.se.toFixed(2)}, t = ${T.h1.t}, ${T.h1.n.toLocaleString()} days). Positive on ${pct(E.vrp_positive)} of days.`);
-  const h2=T.h2,h2ok=h2.diff>0&&h2.t>2,h2dir=h2.diff>0;
-  badge('h2b',h2ok?'b-good':h2dir?'b-warn':'b-bad',h2ok?'supported':h2dir?'right direction, not yet significant':'not supported');
-  set('h2r',`Premium: ${h2.low.toFixed(2)} points in normal regimes vs ${h2.high.toFixed(2)} when correlation is in its top 20% (${h2.n_high} of ${h2.n} days); difference ${h2.diff.toFixed(2)}, t = ${h2.t}. Straddle P&L: ${usd(h2.pnl_low)} vs ${usd(h2.pnl_high)} per straddle; difference ${usd(h2.pnl_diff)}, t = ${h2.pnl_t}. Large in dollars, but a handful of crash months drive it, so the live record keeps testing it.`);
-  const h3=T.h3,h3ok=h3.jump_surprise>h3.jump_quiet;
-  badge('h3b',h3ok?'b-good':'b-bad',h3ok?'supported':'not supported');
-  set('h3r',`After surprises: ${sg(h3.jump_surprise.toFixed(3))} (n = ${h3.n_surprise}). After quiet meetings: ${sg(h3.jump_quiet.toFixed(3))} (n = ${h3.n_quiet}). Correlation did not rise more after surprises, and ${h3.n_surprise} events is too few to lean on anyway.`);
-
-  // tables
-  $('wtable').innerHTML+=D.wrong_if.map(w=>`<tr><td>${w.rule}</td><td class="n">${w.value}</td><td class="n">${w.threshold}</td><td class="${w.tripped?'no':'ok'}">${w.tripped?'tripped':'holding'}</td></tr>`).join('');
-  const L={always:'Always selling',fed_switch:'Fed-surprise switch (H3)',dep_regime:'Correlation switch (thesis)',both:'Both switches'};
-  let h='<tr><th>Rule</th><th class="n">Mean / month</th><th class="n">Std / month</th><th class="n">Sharpe</th><th class="n">Months up</th><th class="n">Worst month</th><th class="n">Max drawdown</th></tr>';
-  for(const k of ['always','fed_switch','dep_regime','both']){const p=P[k];h+=`<tr${k==='dep_regime'?' class="hl"':''}><td>${L[k]}</td><td class="n">${usd(p.mean)}</td><td class="n">${usd(p.stdev)}</td><td class="n">${p.sharpe}</td><td class="n">${pct(p.hit)}</td><td class="n">${usd(p.worst)}</td><td class="n">${usd(p.max_dd)}</td></tr>`}
-  $('ptable').innerHTML=h;
-  let hh='<tr><th>VIX − ATM vol</th><th class="n">Mean / month</th><th class="n">Sharpe</th><th class="n">Months up</th></tr>';
-  for(const k of ['0.0','1.0','2.0','3.0']){const p=D.haircut[k];hh+=`<tr${k==='2.0'?' class="hl"':''}><td>${k} points${k==='2.0'?' (base case)':''}</td><td class="n">${usd(p.mean)}</td><td class="n">${p.sharpe}</td><td class="n">${pct(p.hit)}</td></tr>`}
-  $('htable').innerHTML=hh;
-  const a=P.always,s=P.dep_regime,mY=s.mean*12;
-  $('alpha_notes').innerHTML=[
-    `<b>Always selling breaks even after costs</b> (${usd(a.mean)}/month, Sharpe ${a.sharpe}). It wins ${pct(a.hit)} of months, then a few crash months give it back (worst ${usd(a.worst)}).`,
-    `<b>The correlation switch keeps the premium and cuts the damage:</b> ${usd(s.mean)}/month, Sharpe ${s.sharpe}, worst month ${usd(s.worst)}, max drawdown ${usd(s.max_dd)} vs ${usd(a.max_dd)}.`,
-    `<b>On about ${usd(D.margin_per_straddle)} of margin per straddle,</b> that is roughly ${usd(mY)} a year, ${(100*mY/D.margin_per_straddle).toFixed(1)}% on margin before T-bill interest on the collateral. Real, but thin.`,
-    `<b>Costs matter.</b> About 12 straddle lifetimes a year plus daily hedges; doubling the $15 assumption takes about $180 a year per straddle.`
-  ].map(x=>`<li>${x}</li>`).join('');
-  set('m_rv',N.rv_trail.toFixed(1));set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_sw',N.switch.toLowerCase());set('m_margin',usd(D.margin_per_straddle));
-  set('m_sent',N.rv_trail>N.vix?'Recent days moved more than options priced, the classic losing stretch for short vol.':'Options are pricing more movement than recent days delivered, the setup the trade wants.');
-
-  // Table 5: condor vs straddle at expiry
-  const S0=N.spx/10,v=Math.max((N.vix-2)/100,0.08),Tt=30/365,r=0.0375,k=S0;
-  const Kp=S0*0.96,Kc=S0*1.04,Wp=S0*0.92,Wc=S0*1.08;
-  const strad=bs(S0,k,Tt,r,v,0)+bs(S0,k,Tt,r,v,1),cred=bs(S0,Kp,Tt,r,v,1)+bs(S0,Kc,Tt,r,v,0)-bs(S0,Wp,Tt,r,v,1)-bs(S0,Wc,Tt,r,v,0);
-  const payS=x=>strad-Math.abs(x-k),payC=x=>cred-Math.max(Kp-x,0)+Math.max(Wp-x,0)-Math.max(x-Kc,0)+Math.max(x-Wc,0);
-  let ct='<tr><th>SPY at expiry</th><th class="n">Short ATM straddle, unhedged</th><th class="n">Iron condor 96/92 – 104/108</th></tr>';
-  for(const m of [-0.15,-0.08,-0.04,0,0.04,0.08,0.15]){const x=S0*(1+m);const a1=payS(x),a2=payC(x);
-    ct+=`<tr${m===0?' class="hl"':''}><td>$${x.toFixed(0)} (${m===0?'flat':sg(Math.round(m*100))+'%'})</td><td class="n ${a1<0?'neg':''}">${usd2(a1)}</td><td class="n ${a2<0?'neg':''}">${usd2(a2)}</td></tr>`}
-  $('ctable').innerHTML=ct;
-  set('csrc',`Black-Scholes, 30 days, implied vol ${(v*100).toFixed(1)}% (VIX − 2), rate 3.75%, SPY ≈ S&P/10 = $${S0.toFixed(0)}. Straddle credit $${strad.toFixed(2)}; condor credit $${cred.toFixed(2)}, maximum loss $${(S0*0.04-cred).toFixed(2)}. Illustrative prices, not quotes; the straddle column is shown unhedged to compare payoffs at expiry.`);
-
-  // ---------- charts ----------
-  const base=(yfmt,leg=true)=>({responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
-    plugins:{legend:{display:leg,labels:{color:TK,boxWidth:12}},tooltip:{callbacks:{label:c=>(c.dataset.label||'')+': '+(c.parsed.y==null?'n/a':yfmt(c.parsed.y))}}},
-    scales:{x:{ticks:{color:TK,maxTicksLimit:10},grid:{display:false}},y:{ticks:{color:TK,callback:yfmt},grid:{color:GD}}}});
-  const one=v=>(+v).toFixed(0),lab=C.dates,off=C.on.map(o=>!o),fom=C.fomc;
-  const bands={id:'bands',beforeDatasetsDraw(ch){const {ctx,chartArea:A,scales:{x}}=ch;ctx.save();ctx.fillStyle=dark?'rgba(248,81,73,0.13)':'rgba(192,0,0,0.07)';
-    let s0=null;for(let i=0;i<=off.length;i++){if(i<off.length&&off[i]){if(s0===null)s0=i}else if(s0!==null){const x0=x.getPixelForValue(s0),x1=x.getPixelForValue(i-1);ctx.fillRect(x0,A.top,Math.max(1,x1-x0),A.bottom-A.top);s0=null}}
-    for(const f of fom){const i=lab.indexOf(f.date);if(i<0)continue;const px=x.getPixelForValue(i);ctx.strokeStyle=f.surprise?(dark?'#e6edf3':'#262626'):(dark?'#555':'#c8c8c8');ctx.setLineDash([3,3]);ctx.lineWidth=f.surprise?1.4:1;ctx.beginPath();ctx.moveTo(px,A.top);ctx.lineTo(px,A.bottom);ctx.stroke()}
-    ctx.restore()}};
-  const lv=Lv.map(r=>r.date.slice(5));
-  new Chart($('c_live'),{type:'line',data:{labels:lv,datasets:[{label:'carry',data:Lv.map(r=>r.cum),borderColor:NAVY,borderWidth:2.2,pointRadius:3},
-    {label:'mark-to-market',data:Lv.map(r=>r.mtm_cum),borderColor:GRY,borderWidth:1.8,borderDash:[5,3],pointRadius:3}]},options:base(v=>usd2(+v))});
-  new Chart($('c_live2'),{type:'line',data:{labels:lv,datasets:[{label:'VIX',data:Lv.map(r=>r.vix),borderColor:BLUE,borderWidth:2,pointRadius:3},
-    {label:'realized 1M',data:Lv.map(r=>r.rv),borderColor:ORG,borderWidth:2,borderDash:[5,3],pointRadius:3}]},options:base(one)});
-  new Chart($('c1'),{type:'line',plugins:[bands],data:{labels:lab,datasets:[
-    {label:'VIX',data:C.vix,borderColor:BLUE,borderWidth:1.6,pointRadius:0},
-    {label:'Realized vol, trailing month',data:C.rv_trail,borderColor:ORG,borderWidth:1.6,borderDash:[5,3],pointRadius:0}]},options:base(one)});
-  new Chart($('c2'),{type:'bar',plugins:[bands],data:{labels:lab,datasets:[{label:'VIX − next-month realized',data:C.vrp,
-    backgroundColor:C.vrp.map(v=>v==null?'transparent':v>=0?GRN:RED),barPercentage:1,categoryPercentage:1}]},options:base(one,false)});
-  const o3=base(v=>Math.round(v)+'%');o3.scales.y.min=0;o3.scales.y.max=100;
-  new Chart($('c3'),{type:'line',plugins:[bands],data:{labels:lab,datasets:[
-    {label:'Correlation percentile (past year)',data:C.dep_pct.map(v=>v==null?null:v*100),borderColor:NAVY,borderWidth:1.6,pointRadius:0},
-    {label:'Off above 80%',data:lab.map(()=>80),borderColor:TK,borderWidth:1,borderDash:[4,4],pointRadius:0}]},options:o3});
-  const dd=arr=>{let pk=-Infinity;return arr.map(v=>{if(v==null)return null;pk=Math.max(pk,v);return v-pk})};
-  const eq=[['Correlation switch (thesis)','dep_regime',NAVY,2.2,[]],['Always selling','always',GRY,1.6,[5,3]],['Fed-surprise switch','fed_switch',LGRY,1.4,[2,3]]];
-  new Chart($('c4'),{type:'line',data:{labels:C.months,datasets:eq.map(([l,k,c,w,d])=>({label:l,data:C.cum[k],borderColor:c,borderWidth:w,borderDash:d,pointRadius:0}))},options:base(usd)});
-  new Chart($('c5'),{type:'line',data:{labels:C.months,datasets:eq.slice(0,2).map(([l,k,c,w,d])=>({label:l,data:dd(C.cum[k]),borderColor:c,borderWidth:w,borderDash:d,pointRadius:0,
-    fill:k==='dep_regime'?'origin':false,backgroundColor:dark?'rgba(110,158,234,0.12)':'rgba(31,56,100,0.08)'}))},options:base(usd)});
-  const H=D.hist,hl=H.bins.slice(0,-1).map(b=>`${b}`);
-  const oh=base(v=>v,true);oh.scales.x.stacked=true;oh.scales.y.stacked=true;oh.scales.x.ticks.maxTicksLimit=12;
-  new Chart($('c_hist'),{type:'bar',data:{labels:hl,datasets:[{label:'switch on',data:H.on,backgroundColor:BLUE,barPercentage:1,categoryPercentage:.95},
-    {label:'switch off',data:H.off,backgroundColor:RED,barPercentage:1,categoryPercentage:.95}]},options:oh});
-  const yrs=Object.keys(D.yearly),yv=yrs.map(y=>D.yearly[y].vrp);
-  new Chart($('c_year'),{type:'bar',data:{labels:yrs,datasets:[{label:'average premium',data:yv,backgroundColor:yv.map(v=>v>=0?NAVY:RED),maxBarThickness:24}]},options:base(v=>(+v).toFixed(1),false)});
-  const B=D.buckets,bl=B.map(b=>`${Math.round(b.lo*100)}–${Math.round(b.hi*100)}%`);
-  new Chart($('c_bkt'),{type:'bar',data:{labels:bl,datasets:[{label:'average premium',data:B.map(b=>b.vrp),backgroundColor:B.map((b,i)=>i===4?RED:BLUE),maxBarThickness:28}]},options:base(v=>(+v).toFixed(1),false)});
-  new Chart($('c_neg'),{type:'bar',data:{labels:bl,datasets:[{label:'share of days negative',data:B.map(b=>b.neg*100),backgroundColor:B.map((b,i)=>i===4?RED:GRY),maxBarThickness:28}]},options:base(v=>Math.round(v)+'%',false)});
-}).catch(e=>{document.body.insertAdjacentHTML('afterbegin','<p style="padding:20px">tracker.json could not be loaded: '+e+'</p>')});
+Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(([D,Q,R])=>{
+  // ---------------- tracker (FRED): switch, market
+  if(D){
+    const N=D.now,C=D.charts;
+    set('asof',(Q&&Q.asof)||N.date);
+    let spells=[],run=0;C.on.forEach(o=>{if(!o)run++;else if(run){spells.push(run);run=0}});if(run)spells.push(run);
+    set('t_spell',spells.length?Math.round(spells.reduce((a,b)=>a+b,0)/spells.length):'n/a');
+    const sw=Q?Q.next_entry_switch:N.switch;
+    $('cards').innerHTML=[['VIX',N.vix.toFixed(1)],['Realized vol, 1M',N.rv_trail.toFixed(1)],['Correlation pct',pct(N.dep_pct_1y)],
+      ['Friday entry',sw==='ON'?'on, selling':'off, aside'],['Size if taken',Q?Q.next_size.toFixed(2)+'x':'n/a'],['Next Fed',N.next_fomc||'n/a']]
+      .map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
+    set('m_rv',N.rv_trail.toFixed(1));set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_sw',sw==='ON'?'on':'off');
+    set('m_size',Q?Q.next_size.toFixed(2):'n/a');set('m_margin',usd(D.margin_per_straddle));
+    const T=D.tests,h3=T.h3,h3ok=h3.jump_surprise>h3.jump_quiet;
+    badge('h3b',h3ok?'b-good':'b-bad',h3ok?'supported':'not supported');
+    set('h3r',`After a Fed decision that moved the 2-year yield 10 bp or more, the correlation index changed ${sg(h3.jump_surprise.toFixed(3))} over the next five days (n = ${h3.n_surprise}), against ${sg(h3.jump_quiet.toFixed(3))} after quiet meetings (n = ${h3.n_quiet}). This was the original switch from my independent study; it failed, which is why the switch uses the correlation level. The research question probably needs intraday Fed shocks and a DCC-GARCH model.`);
+    const lab=C.dates,off=C.on.map(o=>!o),fom=C.fomc;
+    const bands={id:'bands',beforeDatasetsDraw(ch){const {ctx,chartArea:A,scales:{x}}=ch;ctx.save();ctx.fillStyle=dark?'rgba(248,81,73,0.13)':'rgba(192,0,0,0.07)';
+      let s0=null;for(let i=0;i<=off.length;i++){if(i<off.length&&off[i]){if(s0===null)s0=i}else if(s0!==null){const x0=x.getPixelForValue(s0),x1=x.getPixelForValue(i-1);ctx.fillRect(x0,A.top,Math.max(1,x1-x0),A.bottom-A.top);s0=null}}
+      for(const f of fom){const i=lab.indexOf(f.date);if(i<0)continue;const px=x.getPixelForValue(i);ctx.strokeStyle=f.surprise?(dark?'#e6edf3':'#262626'):(dark?'#555':'#c8c8c8');ctx.setLineDash([3,3]);ctx.lineWidth=f.surprise?1.4:1;ctx.beginPath();ctx.moveTo(px,A.top);ctx.lineTo(px,A.bottom);ctx.stroke()}
+      ctx.restore()}};
+    const one=v=>(+v).toFixed(0);
+    new Chart($('c1'),{type:'line',plugins:[bands],data:{labels:lab,datasets:[{label:'VIX',data:C.vix,borderColor:BLUE,borderWidth:1.6,pointRadius:0},
+      {label:'Realized vol, trailing month',data:C.rv_trail,borderColor:ORG,borderWidth:1.6,borderDash:[5,3],pointRadius:0}]},options:base(one)});
+    const o3=base(v=>Math.round(v)+'%');o3.scales.y.min=0;o3.scales.y.max=100;
+    new Chart($('c3'),{type:'line',plugins:[bands],data:{labels:lab,datasets:[{label:'Correlation percentile (past year, as of the day before)',data:C.dep_pct.map(v=>v==null?null:v*100),borderColor:NAVY,borderWidth:1.6,pointRadius:0},
+      {label:'Off above 80%',data:lab.map(()=>80),borderColor:TK,borderWidth:1,borderDash:[4,4],pointRadius:0}]},options:o3});
+  }
+  // ---------------- live record on real quotes
+  if(Q){
+    const L=Q.live.thesis,S=Q.live.shadow;
+    let lt='<tr><th>Entry (Friday close)</th><th class="n">Strike</th><th>Expiry</th><th>Switch</th><th class="n">Size</th><th class="n">P&amp;L to date, bp</th><th>Status</th></tr>';
+    if(L.entries.length){lt+=L.entries.slice().reverse().map(r=>`<tr><td>${r.entry}</td><td class="n">$${r.strike.toFixed(0)}</td><td>${r.expiry}</td><td class="${r.switch==='ON'?'ok':'no'}">${r.switch.toLowerCase()}</td><td class="n">${r.taken?r.size.toFixed(2)+'x':'skipped'}</td><td class="n ${r.pnl_bp<0?'neg':''}">${r.pnl_bp==null?'·':sg(r.pnl_bp.toFixed(1))}</td><td>${r.status}</td></tr>`).join('')}
+    else lt+=`<tr><td colspan="7" class="note">No entries yet. The first Friday entry is 11 Dec 2026; with the switch currently ${Q.next_entry_switch.toLowerCase()}, it ${Q.next_entry_switch==='ON'?'would be sold at '+Q.next_size.toFixed(2)+'x size':'would be skipped'}. The rolling three-year check below already runs on real quotes.</td></tr>`;
+    $('livetable').innerHTML=lt;
+    if(L.entries.some(r=>r.taken)||S.entries.some(r=>r.taken))line('c_live',L.dates.map(d=>d.slice(5)),[['thesis rule',L.cum_bp,NAVY,2.2],['shadow rule (implied correlation)',S.cum_bp,GRY,1.6,[5,3]]],v=>(+v).toFixed(0)+' bp');
+    else $('c_live').parentElement.outerHTML='<p class="note">The line starts with the first trade taken.</p>';
+    $('wtable').innerHTML+=Q.wrong_if.map(w=>`<tr><td>${w.rule}</td><td class="n">${w.value}</td><td class="n">${w.threshold}</td><td class="${w.tripped?'no':'ok'}">${w.tripped?'tripped':'holding'}</td></tr>`).join('');
+    const Tr=Q.trailing,cum=Q.trailing_cum_pct;
+    line('c_roll',Q.trailing_months,[['thesis rule (switch + sizing)',cum.thesis,NAVY,2.2],['always selling',cum.always,GRY,1.6,[5,3]],['shadow rule',cum.shadow,LGRY,1.4,[2,3]]],v=>(+v).toFixed(1)+'%');
+    if(Tr.always&&Tr.thesis)set('roll_src',`Last three years, ${Q.counts.settled} settled trades, sold at the bid. Sharpe: thesis ${Tr.thesis.sharpe}, always ${Tr.always.sharpe}, shadow ${Tr.shadow?Tr.shadow.sharpe:'n/a'}; max drawdown ${Tr.thesis.maxdd_pct}% vs ${Tr.always.maxdd_pct}%. Source: LSEG; author calculations.`);
+  }
+  // ---------------- research
+  if(R){
+    set('t_cal3y',pct(R.calibration.mean3y_neg));set('m_cal6',pct(R.calibration.mean6m_neg));
+    set('f_gap',R.gap.mean.toFixed(1));set('f_gaprange',`${R.gap.p10.toFixed(1)} to ${R.gap.p90.toFixed(1)}`);
+    set('f_atmprem',sg(R.premium_def.atm_minus_rv.toFixed(1)));set('f_vixprem',sg(R.premium_def.vix_minus_rv.toFixed(1)));
+    const yrs=Object.keys(R.gap.by_year);
+    new Chart($('r_gap'),{type:'bar',data:{labels:yrs,datasets:[{label:'VIX − ATM vol',data:yrs.map(y=>R.gap.by_year[y]),backgroundColor:NAVY,maxBarThickness:22}]},options:base(v=>(+v).toFixed(1),false)});
+    $('t_legs').innerHTML='<tr><th>Option</th><th class="n">Implied vol</th><th class="n">Realized to expiry</th><th class="n">Implied − realized</th><th class="n">Bid-ask, % of premium</th><th class="n">Trades</th></tr>'+
+      R.legs.map(l=>`<tr><td>${l.leg}</td><td class="n">${l.iv.toFixed(1)}</td><td class="n">${l.rv.toFixed(1)}</td><td class="n ${l.ivrv<0?'neg':''}">${sg(l.ivrv.toFixed(1))}</td><td class="n">${l.spread_pct.toFixed(1)}%</td><td class="n">${l.n}</td></tr>`).join('');
+    const V=R.validation;
+    set('f_valid',`The closed-form P&L used before (vega × (implied² − realized²) / 2·implied, constant gamma) averaged ${V.mean_formula_bp} bp per trade where real quotes earned +${V.mean_real_bp} bp, with a correlation of only ${V.corr_formula}. It treats gamma as fixed, so it charges the full force of a crash month, while a real straddle's gamma shrinks once the market moves away from the strike (section 4). A daily delta-hedge simulated on LSEG's real at-the-money vol tracks the real quotes with correlation ${V.corr_sim} (slope ${V.slope_sim}, slightly conservative), so that simulation is what extends the test back to 2006.`);
+    $('t_sig').innerHTML='<tr><th>Signal (day before entry)</th><th class="n">t-stat</th><th class="n">bp per 1 sd</th><th>Quintile P&amp;L, bp (low → high)</th></tr>'+
+      R.signals.map(s=>`<tr><td>${s.signal}</td><td class="n">${s.t.toFixed(2)}</td><td class="n">${sg(s.beta.toFixed(1))}</td><td>${s.q.map(v=>`<span class="${v<0?'neg':''}">${v.toFixed(0)}</span>`).join(' · ')}</td></tr>`).join('');
+    const des={};R.design.forEach(r=>des[r.rule]=r);
+    const nice=k=>({"always":"Always selling","thesis switch (corr pct <= 80%)":"Thesis switch: correlation ≤ 80th pct","curve not inverted (VIX < VIX3M)":"VIX below VIX3M","VIX not at a fresh 1M high":"VIX not at a fresh 1-month high","stress-off: any of the three":"All three filters","ML ridge":"ML: ridge regression","ML logit":"ML: logistic","ML gbm":"ML: gradient-boosted trees"}[k]||k);
+    $('t_proto').innerHTML='<tr><th>Rule</th><th class="n">Design Sharpe<br><span class="note">2006–14, simulated</span></th><th class="n">Test Sharpe<br><span class="note">2015–26, real, bid</span></th><th class="n">Ann. return</th><th class="n">Ann. vol</th><th class="n">Worst month</th><th class="n">Max drawdown</th></tr>'+
+      R.test_bid.map(r=>`<tr${r.rule.startsWith('thesis')?' class="hl"':''}><td>${nice(r.rule)}</td><td class="n">${des[r.rule]?f2(des[r.rule].sharpe):'·'}</td><td class="n">${f2(r.sharpe)}</td><td class="n">${f2(r.ann_ret)}%</td><td class="n">${f2(r.ann_vol)}%</td><td class="n">${f2(r.worst_mo)}%</td><td class="n">${f2(r.maxdd)}%</td></tr>`).join('');
+    $('t_struct').innerHTML='<tr><th>Structure</th><th class="n">Sharpe, always</th><th class="n">Sharpe, switch</th><th class="n">Ann. return, switch</th><th class="n">Drawdown, always</th><th class="n">Drawdown, switch</th></tr>'+
+      R.structures.map(s=>`<tr${s.structure.startsWith('ATM straddle (hedged)')?' class="hl"':''}><td>${s.structure}</td><td class="n">${f2(s.always_sharpe)}</td><td class="n">${f2(s.switch_sharpe)}</td><td class="n">${f2(s.switch_ret)}%</td><td class="n">${f2(s.always_dd)}%</td><td class="n">${f2(s.switch_dd)}%</td></tr>`).join('');
+    let ft='<tr><th>Sample</th><th>Rule</th><th class="n">Sharpe</th><th class="n">Ann. return</th><th class="n">Ann. vol</th><th class="n">Max drawdown</th></tr>';
+    for(const [k,v] of Object.entries(R.final))for(const [r,s] of Object.entries(v))ft+=`<tr${r==='switch + sizing'&&k.startsWith('ATM straddle, real')?' class="hl"':''}><td>${k}</td><td>${r}</td><td class="n">${f2(s.sharpe)}</td><td class="n">${f2(s.ann_ret)}%</td><td class="n">${f2(s.ann_vol)}%</td><td class="n">${f2(s.maxdd)}%</td></tr>`;
+    $('t_final').innerHTML=ft;
+    const cr=R.curve_real,cs=R.curve_syn,pc=v=>(+v).toFixed(1)+'%';
+    line('r_curve_real',cr.months,[['switch + sizing',cr.sized,NAVY,2.2],['switch',cr.switch,BLUE,1.6],['always',cr.always,GRY,1.4,[5,3]]],pc);
+    line('r_curve_syn',cs.months,[['switch + sizing',cs.sized,NAVY,2.2],['switch',cs.switch,BLUE,1.6],['always',cs.always,GRY,1.4,[5,3]]],pc);
+    const B=R.bootstrap,rb=B['real quotes 2015-26 (bid)'],sb=B['simulated 2006-26'],DS=R.dsr;
+    $('f_stats').innerHTML=[
+      `<b>The switch:</b> Sharpe gain of ${sb.gain} over 20 years (block bootstrap p = ${sb.p}, 90% interval ${sb.lo} to ${sb.hi}) and ${rb.gain} on real quotes (p = ${rb.p}, interval ${rb.lo} to ${rb.hi}). Significant on the long sample, suggestive on the short one.`,
+      `<b>Stability:</b> the at-the-money straddle with the switch had a Sharpe of ${DS.halves['ATM straddle + switch'][0]} in 2015–2020 and ${DS.halves['ATM straddle + switch'][1]} in 2021–2026; with sizing, ${DS.halves['ATM straddle + switch + sizing'][0]} and ${DS.halves['ATM straddle + switch + sizing'][1]}.`,
+      `<b>Data mining:</b> ${DS.trials} variants were tried. The best one (${DS.best}, Sharpe ${DS.best_sharpe}) has a deflated Sharpe ratio of ${DS.dsr}: a ${pct(DS.dsr)} chance its true Sharpe is above zero once the search is accounted for. That is why the chosen rule keeps the original instrument and only adds sizing from the literature, rather than adopting the best backtest.`,
+      `<b>Scale:</b> about 1.4% a year on notional with 2.5% volatility. On 20% margin that is roughly 7% a year over T-bills at a Sharpe near 0.6, before taxes. Real, but thin, and it depends on selling at or near the bid.`
+    ].map(x=>`<li>${x}</li>`).join('');
+    set('f_oct',R.y2026['10']);set('f_nov',R.y2026['11']);
+    const mn=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],ks=Object.keys(R.y2026);
+    new Chart($('r_2026'),{type:'bar',data:{labels:ks.map(k=>mn[+k-1]),datasets:[{label:'bp per trade',data:ks.map(k=>R.y2026[k]),backgroundColor:ks.map(k=>R.y2026[k]<0?RED:NAVY),maxBarThickness:26}]},options:base(v=>(+v).toFixed(0),false)});
+    const c2=R.corr2x2,cell=k=>c2[k]?`<span class="${c2[k].bp<0?'neg':''}">${sg(c2[k].bp.toFixed(1))}</span> <span class="note">(${c2[k].n})</span>`:'·';
+    $('t_2x2').innerHTML=`<tr><th>Realized macro co-movement</th><th class="n">Implied correlation priced high</th><th class="n">priced low</th></tr>
+      <tr><td>normal (switch on)</td><td class="n">${cell('normal|priced high')}</td><td class="n">${cell('normal|priced low')}</td></tr>
+      <tr><td>high (switch off)</td><td class="n">${cell('high|priced high')}</td><td class="n">${cell('high|priced low')}</td></tr>`;
+    set('h2r',`Simulated 2006–2026: the top correlation quintile lost money while the rest earned; the switch raised the Sharpe by ${sb.gain} (p = ${sb.p}). Real quotes 2015–2026: Sharpe 0.23 → 0.41 at the bid and drawdown −10.1% → −6.8% (p = ${rb.p}). It improved every hedged structure tested.`);
+  }
+}).catch(e=>{document.body.insertAdjacentHTML('afterbegin','<p style="padding:20px">data could not be loaded: '+e+'</p>')});
 </script>
 </body>
 </html>
