@@ -1,0 +1,36 @@
+name: Research - FRED pull (encrypted artifact)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["research/fred_pull.py", ".github/workflows/research_fred.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  fred:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q pandas numpy
+      - run: python research/fred_pull.py
+      - name: Encrypt
+        run: |
+          tar czf data.tgz research/data
+          openssl rand -hex 32 > k
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in data.tgz -out data.enc -pass file:k
+          openssl pkeyutl -encrypt -pubin -inkey research/lseg/pub.pem -in k -out k.enc
+          rm -rf k data.tgz research/data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-fred
+          path: |
+            data.enc
+            k.enc
+          retention-days: 3
