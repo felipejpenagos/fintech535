@@ -11,15 +11,16 @@ What it does
 
     Three rule sets are applied to the same candidates:
       always      sell every candidate at 1x                      (the raw premium; the control book)
-      thesis      VIX closed at a fresh 1-month high yesterday -> BUY the straddle at the ask (1x), delta-hedged:
-                  the premium turns negative while risk is rising (Cheng 2019); otherwise SELL, skip when
-                  cross-asset correlation is in its top 20% (tracker.json switch), sized by
-                  (median ATM vol over the past year / ATM vol yesterday)^2, between 0.25x and 2x
-      shadow      thesis, but only when CBOE implied correlation (COR1M) is above its 1-year median
-                  -- found in research after looking at the data, so tracked live before any adoption
+      thesis (v4) VIX closed at a fresh 1-month high yesterday -> BUY the straddle at the ask (1x), delta-hedged:
+                  the premium turns negative while risk is rising (Cheng 2019). Otherwise SELL only if
+                  cross-asset correlation is below its 80th percentile (tracker.json switch) AND SPY closed above
+                  its 200-day average yesterday (crashes cluster in downtrends), sized by
+                  clip((median ATM vol 1y / ATM vol)^2, 0.25, 2) x clip(2 x COR1M percentile, 0, 2)
+                  (the index premium is a price for correlation risk: sell more when it is expensive)
+      v3          the previous rule (no trend filter, no correlation sizing), kept for comparison
 
     Outputs (final-thesis/quotes.json, derived numbers only; raw LSEG quotes are never written or printed):
-      record     the live record since QUOTE_INCEPTION for the thesis and shadow rules
+      record     the live record since QUOTE_INCEPTION: thesis (v4), control (always), and v3
       trailing   the last 3 years of candidates, re-scored every night: a rolling out-of-sample check
       wrong_if   the thesis's falsification tests, on real quotes
 """
@@ -236,13 +237,15 @@ def main():
     today = pd.Timestamp(dt.date.today())
     s = open_session()
     start = today - pd.Timedelta(days=int(3.4 * 365))
-    spy = bars("SPY", start - pd.Timedelta(days=10), today, ["TRDPRC_1"])["TRDPRC_1"].dropna()
+    spy = bars("SPY", start - pd.Timedelta(days=320), today, ["TRDPRC_1"])["TRDPRC_1"].dropna()   # 200-day average needs history
     ivb = bars("SPXATMIV.U", start - pd.Timedelta(days=500), today, ["30D_A_IM_C", "30D_A_IM_P"])
     atm = ivb[["30D_A_IM_C", "30D_A_IM_P"]].mean(axis=1)
     cor = bars(".COR1M", start - pd.Timedelta(days=500), today, ["TRDPRC_1"])["TRDPRC_1"]
     cor_pct = cor.rolling(252, min_periods=120).apply(pct_rank, raw=True).shift(1)
     vix = bars(".VIX", start - pd.Timedelta(days=60), today, ["TRDPRC_1"])["TRDPRC_1"]
     spike = (vix >= vix.rolling(21).max() - 1e-9).shift(1).fillna(False)      # VIX closed at a fresh 1-month high yesterday
+    trend = (spy > spy.rolling(200).mean()).shift(1).fillna(False)              # SPY above its 200-day average yesterday
+    zcor = (2 * cor_pct).clip(0, 2)
     size = sizing(atm)
     tracker = json.loads(TRACKER.read_text())
     on, on_next = switch_series(tracker)
@@ -310,40 +313,43 @@ def main():
         sw = bool(on.get(entry, on_next)) if entry <= on.index[-1] else on_next
         z = float(size.get(entry, np.nan)) if np.isfinite(size.get(entry, np.nan)) else 1.0
         cp_ = cor_pct.get(entry, np.nan)
+        tu = bool(trend.get(entry, False)); zc = float(zcor.get(entry, np.nan)) if np.isfinite(zcor.get(entry, np.nan)) else 1.0
         done = bool(expiry <= spy.index[-1])
         final = float(path.iloc[-1]) / (S0 * 100)
         sp = bool(spike.get(entry, False)) and lpath is not None
         lfinal = float(lpath.iloc[-1]) / (S0 * 100) if lpath is not None else np.nan
         rows.append(dict(entry=entry, expiry=expiry, K=K, S0=S0, switch=sw, size=round(z, 3), cor_pct=cp_, done=done,
                          fri=entry in fri_set, live=entry in live_set,
-                         spike=sp, always=final, long=lfinal,
-                         thesis=lfinal if sp else (final * z if sw else 0.0),
-                         shadow=lfinal if sp else (final * z if (sw and np.isfinite(cp_) and cp_ > 0.5) else 0.0)))
-        paths[entry] = (path / (S0 * 100), z, sw, cp_, (lpath / (S0 * 100)) if lpath is not None else None, sp)
+                         spike=sp, trend=tu, always=final, long=lfinal,
+                         thesis=lfinal if sp else (final * z * zc if (sw and tu) else 0.0),
+                         v3=lfinal if sp else (final * z if sw else 0.0)))
+        paths[entry] = (path / (S0 * 100), z, sw, cp_, (lpath / (S0 * 100)) if lpath is not None else None, sp, tu, zc)
     df = pd.DataFrame(rows).set_index("entry").sort_index()
 
     # trailing 3 years, completed candidates only: re-scored nightly
     comp = df[df.done & df.fri]
-    trailing = {k: summarize(comp, k) for k in ("always", "thesis", "shadow")}
-    cum = {k: [round(float(v) * 100, 3) for v in (comp[k].groupby(comp.index.to_period("M")).sum() / 4).cumsum()] for k in ("always", "thesis", "shadow")}
+    trailing = {k: summarize(comp, k) for k in ("always", "thesis", "v3")}
+    cum = {k: [round(float(v) * 100, 3) for v in (comp[k].groupby(comp.index.to_period("M")).sum() / 4).cumsum()] for k in ("always", "thesis", "v3")}
     months = [str(p) for p in (comp["always"].groupby(comp.index.to_period("M")).sum()).index]
 
     # live record since inception: daily P&L to date of every entry taken, summed (fraction of notional, ~1 straddle open = 1/4 per entry)
     live = {}
-    for rule in ("thesis", "always", "shadow"):
+    for rule in ("thesis", "always", "v3"):
         daily = pd.Series(0.0, index=spy.loc[QUOTE_INCEPTION:].index)
         taken = []
-        for entry, (pth, z, sw, cp_, lpth, sp) in sorted(paths.items()):
+        for entry, (pth, z, sw, cp_, lpth, sp, tu, zc) in sorted(paths.items()):
             if entry not in live_set:
                 continue
             if rule != "always" and sp:
                 side, zz, take, use = "BUY", 1.0, True, lpth
             else:
                 side, use = "SELL", pth
-                take = rule == "always" or (sw and (rule == "thesis" or (np.isfinite(cp_) and cp_ > 0.5)))
-                zz = 1.0 if rule == "always" else z
+                take = rule == "always" or (sw and (rule == "v3" or tu))
+                zz = 1.0 if rule == "always" else (z if rule == "v3" else z * zc)
+                take = take and zz > 0
             taken.append(dict(entry=str(entry.date()), strike=float(df.loc[entry, "K"]), expiry=str(df.loc[entry, "expiry"].date()),
-                              switch="ON" if sw else "OFF", spike=bool(sp), side=side if take else "-", size=round(zz, 2) if take else 0.0, taken=bool(take),
+                              switch="ON" if sw else "OFF", trend="UP" if tu else "DOWN", spike=bool(sp), side=side if take else "-",
+                              size=round(zz, 2) if take else 0.0, taken=bool(take),
                               pnl_bp=round(float(use.iloc[-1]) * zz * 1e4, 1) if take else None,
                               status="settled" if df.loc[entry, "done"] else "open"))
             if take:
@@ -368,15 +374,17 @@ def main():
              value=f"{last3m * 1e4:+.1f} bp", threshold=f"< {LOSING_STREAK * 1e4:.0f} bp", tripped=bool(last3m < LOSING_STREAK)),
     ]
     settled = []
-    for entry, (pth, z, sw, cp_, lpth, sp) in paths.items():
+    for entry, (pth, z, sw, cp_, lpth, sp, tu, zc) in paths.items():
         if df.loc[entry, "done"] and lpth is not None:
             keep_path = entry in live_set
             settled.append(dict(entry=str(entry.date()), expiry=str(df.loc[entry, "expiry"].date()), K=float(df.loc[entry, "K"]),
                                 S0=round(float(df.loc[entry, "S0"]), 2), pnl=round(float(pth.iloc[-1]), 6), pnl_long=round(float(lpth.iloc[-1]), 6),
                                 path={str(k.date()): round(float(v), 6) for k, v in pth.items()} if keep_path else None,
                                 path_long={str(k.date()): round(float(v), 6) for k, v in lpth.items()} if keep_path else None))
-    out = dict(asof=str(spy.index[-1].date()), inception=QUOTE_INCEPTION, next_spike=bool(vix.iloc[-1] >= vix.iloc[-21:].max() - 1e-9), settled=sorted(settled, key=lambda r: r["entry"]), next_entry_switch="ON" if on_next else "OFF",
-               next_size=round(float(sizing(atm).iloc[-1]) if np.isfinite(sizing(atm).iloc[-1]) else 1.0, 2),
+    out = dict(asof=str(spy.index[-1].date()), inception=QUOTE_INCEPTION, next_spike=bool(vix.iloc[-1] >= vix.iloc[-21:].max() - 1e-9),
+               next_trend="UP" if spy.iloc[-1] > spy.iloc[-200:].mean() else "DOWN",
+               next_cor_size=round(float(min(2.0, max(0.0, 2 * cor.rolling(252, min_periods=120).apply(pct_rank, raw=True).iloc[-1]))), 2), settled=sorted(settled, key=lambda r: r["entry"]), next_entry_switch="ON" if on_next else "OFF",
+               next_size=round(float(sizing(atm).iloc[-1]) if np.isfinite(sizing(atm).iloc[-1]) else 1.0, 2),  # variance part; x next_cor_size
                live=live, trailing=trailing, trailing_months=months, trailing_cum_pct=cum, wrong_if=wrong,
                counts=dict(candidates=len(cands), replayed=len(res), settled=int(df.done.sum()), live_entries=len(live_set), live_missing=missing_live))
     OUT.write_text(json.dumps(out, separators=(",", ":")))
