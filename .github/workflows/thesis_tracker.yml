@@ -31,6 +31,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -q pandas numpy
+      - name: Tracker checks (no look-ahead, frozen record, hedge math; stop here if any fail)
+        run: python final-thesis/src/test_tracker.py 2>/dev/null
       - name: Fetch FRED and rebuild the tracker
         run: python final-thesis/src/tracker.py
       - name: Commit (pull and retry so two jobs saving at once can't collide)

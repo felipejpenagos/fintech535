@@ -123,12 +123,16 @@ flowchart LR
 <!-- ============================== 2 LIVE ============================== -->
 <section class="page" id="pg-live" data-n="2" data-title="Live performance">
 <h2><span class="n">2</span>Live performance</h2>
-<p>The record starts at the 2 Dec 2026 close, the night before publication. Each night the book sells 1/21 of an at-the-money one-month SPY straddle if the switch is on, and every open straddle earns theta minus gamma for that day (the formula in section 4). Costs of $15 per straddle are charged when it is opened. One full straddle is open once the ladder has run 21 days.</p>
+<p>The record starts at the 2 Dec 2026 close, the night before publication. Each night the book sells 1/21 of an at-the-money one-month SPY straddle if the switch is on. Costs of $15 per straddle are charged when it is opened; one full straddle is open once the ladder has run 21 days. Rows are frozen once published: later data revisions never rewrite them.</p>
+<ul>
+<li><b>Carry</b>: theta minus gamma each day (section 4), what the ladder earns if every rung is held to expiry. This is the premium the thesis is about.</li>
+<li><b>Mark-to-market</b>: every open rung repriced with Black-Scholes at that night's VIX − 2, plus the delta hedge. It adds the swings from implied vol moving, which wash out by expiry but are what a broker statement would show.</li>
+</ul>
 <div class="fig-title"><b>Table 1</b> · Daily record since inception, per straddle of notional</div>
 <div style="overflow-x:auto"><table id="livetable"></table></div>
 <p class="source">Source: FRED (VIXCLS, SP500, DGS2, DGS10, BAMLC0A0CM, BAMLH0A0HYM2, DTWEXBGS, DCOILWTICO); author calculations.</p>
 <div class="two">
-  <div><div class="fig-title"><b>Figure 1</b> · Cumulative P&amp;L since inception ($ per straddle)</div><div class="chart sm"><canvas id="c_live"></canvas></div></div>
+  <div><div class="fig-title"><b>Figure 1</b> · Cumulative P&amp;L since inception: carry and mark-to-market ($ per straddle)</div><div class="chart sm"><canvas id="c_live"></canvas></div></div>
   <div><div class="fig-title"><b>Figure 2</b> · VIX against realized vol since inception</div><div class="chart sm"><canvas id="c_live2"></canvas></div></div>
 </div>
 <p class="source">Source: FRED; author calculations.</p>
@@ -235,8 +239,8 @@ flowchart LR
 <p>Selling index variance is partly selling correlation. In a normal market single-stock moves cancel and realized index vol stays low. When one macro shock drives everything, \(\bar\rho\) jumps, the cancelling stops, and realized index variance catches up with implied.</p>
 <h3>Measuring "everything moving together"</h3>
 <p>The panel from my independent study: daily changes in the 2y and 10y yields, IG and HY spreads, and log changes in the dollar and oil. The VIX is left out, so the switch doesn't reuse what it times.</p>
-<div class="eq">$$D_t \;=\; \frac{2}{k(k-1)}\sum_{i&lt;j}\left|\hat\rho_{ij,t}\right| \quad (20\text{-day window}), \qquad s_t \;=\; \mathbb 1\!\left\{\hat F_t(D_t) \le 0.8\right\}$$</div>
-<p>\(\hat F_t\) is the empirical distribution of \(D\) over the trailing 252 days, so the switch uses only past data. \(s_t=1\) means sell, \(s_t=0\) means stand aside. The 80% cutoff was set once and not tuned.</p>
+<div class="eq">$$D_t \;=\; \frac{2}{k(k-1)}\sum_{i&lt;j}\left|\hat\rho_{ij,t}\right| \quad (20\text{-day window}), \qquad s_t \;=\; \mathbb 1\!\left\{\hat F_{t-1}(D_{t-1}) \le 0.8\right\}$$</div>
+<p>\(\hat F\) is the empirical distribution of \(D\) over the trailing 252 days. The decision at today's close uses \(D\) through <i>yesterday</i>, because FRED posts yields, spreads, the dollar and oil after the equity close. \(s_t=1\) means sell, \(s_t=0\) means stand aside. The 80% cutoff was set once and not tuned.</p>
 </section>
 
 <!-- ============================== 5 OTHER WAYS ============================== -->
@@ -289,18 +293,20 @@ flowchart LR
 <dt>Data</dt><dd>FRED, daily, 2016 to the present: VIX (<code>VIXCLS</code>), S&amp;P 500 (<code>SP500</code>), 2y and 10y Treasury (<code>DGS2</code>, <code>DGS10</code>), IG and HY spreads (<code>BAMLC0A0CM</code>, <code>BAMLH0A0HYM2</code>; FRED keeps three years, so earlier the index uses the other four series), broad dollar (<code>DTWEXBGS</code>), WTI (<code>DCOILWTICO</code>). Backups if FRED throttles the runner: CBOE for the VIX, Stooq for the S&amp;P.</dd>
 <dt>Realized vol</dt><dd>\(\sqrt{252/21\cdot\sum r^2}\) over 21 trading days, \(r\) the daily log return of the S&amp;P 500.</dd>
 <dt>Premium earned</dt><dd>VIX at the close minus realized vol over the next 21 trading days.</dd>
-<dt>Correlation index</dt><dd>20-day mean absolute pairwise correlation of daily changes in the panel; percentile against the trailing 252 days.</dd>
-<dt>Switch</dt><dd>Off when the percentile is above 80%. Set once, not tuned. Uses only data available that night.</dd>
+<dt>Correlation index</dt><dd>20-day mean absolute pairwise correlation of daily changes in the panel, each change taken on the days that market actually printed (a series FRED has not posted yet never counts as a zero move); percentile against the trailing 252 days.</dd>
+<dt>Switch</dt><dd>Off when the previous day's percentile is above 80%. Set once, not tuned. No same-day macro data, so no look-ahead.</dd>
 <dt>Fed surprise</dt><dd>Decision day with an absolute 2-year yield move of 10 bp or more, close to close.</dd>
-<dt>P&amp;L</dt><dd>Delta-hedged short at-the-money straddle, SPY ≈ S&amp;P / 10, implied vol = VIX − 2 points, held 21 days, one new straddle of 1/21 size each day the switch is on. Backtest: \(\Pi \approx \mathcal V(\sigma_i^2-\bar\sigma_r^2)/2\sigma_i\). Live record: daily theta minus gamma per open straddle.</dd>
+<dt>P&amp;L</dt><dd>Delta-hedged short at-the-money straddle, SPY ≈ S&amp;P / 10, implied vol = VIX − 2 points, held 21 days, one new straddle of 1/21 size each day the switch is on. Backtest: \(\Pi \approx \mathcal V(\sigma_i^2-\bar\sigma_r^2)/2\sigma_i\). Live record: daily theta minus gamma per open rung, at that day's Black-Scholes gamma and the vol the rung was sold at; plus a Black-Scholes mark-to-market view.</dd>
 <dt>Costs</dt><dd>$15 per straddle: half the bid-ask on two legs plus daily hedge trades.</dd>
 <dt>Tests</dt><dd>OLS on all days with Newey–West standard errors, 21 lags.</dd>
+<dt>Code checks</dt><dd>Run before every nightly update, on synthetic data (<code>src/test_tracker.py</code>): the switch never moves when later data changes; unposted data carries the last real value; published rows stay frozen; the carry formula matches an exact daily delta hedge (unbiased, 0.98 correlation over 200 simulated months).</dd>
 <dt>Not modelled</dt><dd>Real option quotes and the volatility skew, early exercise, interest on collateral, margin calls, taxes.</dd>
 </dl>
 <h3>Reproduce</h3>
 <pre>git clone https://github.com/felipejpenagos/fintech535 &amp;&amp; cd fintech535
 pip install pandas numpy
-python3 final-thesis/src/tracker.py     # FRED → final-thesis/tracker.json
+python3 final-thesis/src/test_tracker.py   # offline checks
+python3 final-thesis/src/tracker.py        # FRED → final-thesis/tracker.json
 # runs nightly: .github/workflows/thesis_tracker.yml</pre>
 </section>
 </div>
@@ -336,14 +342,14 @@ fetch('tracker.json?t='+Date.now()).then(r=>r.json()).then(D=>{
   let spells=[],run=0;C.on.forEach(o=>{if(!o)run++;else if(run){spells.push(run);run=0}});if(run)spells.push(run);
   set('t_spell',spells.length?Math.round(spells.reduce((a,b)=>a+b,0)/spells.length):'n/a');
   $('cards').innerHTML=[['VIX',N.vix.toFixed(1)],['Realized vol, 1M',N.rv_trail.toFixed(1)],['Implied − realized',sg(N.vrp_trail.toFixed(1))],
-    ['Correlation pct',pct(N.dep_pct_1y)],['Switch',N.switch==='ON'?'on, selling':'off, aside'],['Next Fed',N.next_fomc||'n/a']]
+    ['Correlation pct',pct(N.dep_pct_1y)],['Switch, next close',N.switch==='ON'?'on, selling':'off, aside'],['Next Fed',N.next_fomc||'n/a']]
     .map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
 
   // live record
   const Lv=D.live||[];
-  let lt='<tr><th>Date</th><th class="n">S&amp;P 500</th><th class="n">Return</th><th class="n">VIX</th><th class="n">Realized 1M</th><th class="n">Corr. pct</th><th>Switch</th><th class="n">Open</th><th class="n">Day P&amp;L</th><th class="n">Cumulative</th></tr>';
-  lt+=Lv.slice().reverse().map(r=>`<tr><td>${r.date}</td><td class="n">${r.spx.toLocaleString(undefined,{maximumFractionDigits:0})}</td><td class="n ${r.ret<0?'neg':''}">${r.ret==null?'·':sg(r.ret.toFixed(2))+'%'}</td><td class="n">${r.vix.toFixed(1)}</td><td class="n">${r.rv.toFixed(1)}</td><td class="n">${pct(r.dep_pct)}</td><td class="${r.switch==='ON'?'ok':'no'}">${r.switch.toLowerCase()}</td><td class="n">${r.open}/21</td><td class="n ${r.pnl<0?'neg':''}">${usd2(r.pnl)}</td><td class="n ${r.cum<0?'neg':''}">${usd2(r.cum)}</td></tr>`).join('');
-  if(Lv.length<=1)lt+='<tr><td colspan="10" class="note">Day 1. The first straddle rung was sold at the 2 Dec close; daily P&amp;L starts accruing from the next session.</td></tr>';
+  let lt='<tr><th>Date</th><th class="n">S&amp;P 500</th><th class="n">Return</th><th class="n">VIX</th><th class="n">Realized 1M</th><th class="n">Corr. pct (prior day)</th><th>Switch</th><th class="n">Open</th><th class="n">Carry</th><th class="n">Carry, cum.</th><th class="n">Mark-to-market, cum.</th></tr>';
+  lt+=Lv.slice().reverse().map(r=>`<tr><td>${r.date}</td><td class="n">${r.spx.toLocaleString(undefined,{maximumFractionDigits:0})}</td><td class="n ${r.ret<0?'neg':''}">${r.ret==null?'·':sg(r.ret.toFixed(2))+'%'}</td><td class="n">${r.vix.toFixed(1)}</td><td class="n">${r.rv.toFixed(1)}</td><td class="n">${r.dep_pct==null?'·':pct(r.dep_pct)}</td><td class="${r.switch==='ON'?'ok':'no'}">${r.switch.toLowerCase()}</td><td class="n">${r.open}/21</td><td class="n ${r.pnl<0?'neg':''}">${usd2(r.pnl)}</td><td class="n ${r.cum<0?'neg':''}">${usd2(r.cum)}</td><td class="n ${(r.mtm_cum||0)<0?'neg':''}">${r.mtm_cum==null?'·':usd2(r.mtm_cum)}</td></tr>`).join('');
+  if(Lv.length<=1)lt+='<tr><td colspan="11" class="note">Day 1. The first straddle rung was sold at the 2 Dec close; daily P&amp;L starts accruing from the next session.</td></tr>';
   $('livetable').innerHTML=lt;
 
   // hypotheses
@@ -396,7 +402,8 @@ fetch('tracker.json?t='+Date.now()).then(r=>r.json()).then(D=>{
     for(const f of fom){const i=lab.indexOf(f.date);if(i<0)continue;const px=x.getPixelForValue(i);ctx.strokeStyle=f.surprise?(dark?'#e6edf3':'#262626'):(dark?'#555':'#c8c8c8');ctx.setLineDash([3,3]);ctx.lineWidth=f.surprise?1.4:1;ctx.beginPath();ctx.moveTo(px,A.top);ctx.lineTo(px,A.bottom);ctx.stroke()}
     ctx.restore()}};
   const lv=Lv.map(r=>r.date.slice(5));
-  new Chart($('c_live'),{type:'line',data:{labels:lv,datasets:[{label:'cumulative P&L',data:Lv.map(r=>r.cum),borderColor:NAVY,borderWidth:2.2,pointRadius:3}]},options:base(v=>usd2(+v),false)});
+  new Chart($('c_live'),{type:'line',data:{labels:lv,datasets:[{label:'carry',data:Lv.map(r=>r.cum),borderColor:NAVY,borderWidth:2.2,pointRadius:3},
+    {label:'mark-to-market',data:Lv.map(r=>r.mtm_cum),borderColor:GRY,borderWidth:1.8,borderDash:[5,3],pointRadius:3}]},options:base(v=>usd2(+v))});
   new Chart($('c_live2'),{type:'line',data:{labels:lv,datasets:[{label:'VIX',data:Lv.map(r=>r.vix),borderColor:BLUE,borderWidth:2,pointRadius:3},
     {label:'realized 1M',data:Lv.map(r=>r.rv),borderColor:ORG,borderWidth:2,borderDash:[5,3],pointRadius:3}]},options:base(one)});
   new Chart($('c1'),{type:'line',plugins:[bands],data:{labels:lab,datasets:[

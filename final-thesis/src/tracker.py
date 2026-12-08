@@ -33,6 +33,7 @@ import json
 import math
 import sys
 import urllib.request
+from statistics import NormalDist
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +53,8 @@ IV_HAIRCUT = 2.0       # VIX sits ~1-3 vol points above 30-day ATM implied vol (
 COST = 15.0            # $ per straddle per month: entry half-spread on 2 legs + daily hedge trades
 SPY_PER_SPX = 0.1      # SPY ~ S&P 500 / 10
 INCEPTION = "2026-12-02"   # thesis published 3 Dec 2026; live record counts from the 2 Dec close
+LIVE_VERSION = 2           # bump only to re-baseline the live record; otherwise past rows are frozen
+MACRO = ["DGS2", "DGS10", "BAMLC0A0CM", "BAMLH0A0HYM2", "DTWEXBGS", "DCOILWTICO"]
 
 # FOMC decision days (second day of each meeting), federalreserve.gov calendar
 FOMC = """2016-01-27 2016-03-16 2016-04-27 2016-06-15 2016-07-27 2016-09-21 2016-11-02 2016-12-14
@@ -152,7 +155,9 @@ SOURCES = {}
 def load(fetcher=fetch):
     raw = pd.concat([fetcher(s) for s in SERIES], axis=1, sort=True)
     days = raw["SP500"].dropna().index                       # S&P trading calendar
-    return raw.reindex(raw.index.union(days)).ffill(limit=3).reindex(days)
+    d = raw.reindex(raw.index.union(days)).ffill(limit=3).reindex(days)
+    d.attrs["raw"] = raw                                      # un-filled data: the correlation index and live rows use it
+    return d
 
 
 # ---------------------------------------------------------------- calculations
@@ -162,26 +167,43 @@ def realized(r, n=N):
 
 
 def dependence(d, win=DEP_WIN):
-    x = pd.DataFrame({
-        "2y": d["DGS2"].diff(), "10y": d["DGS10"].diff(),
-        "ig": d["BAMLC0A0CM"].diff(), "hy": d["BAMLH0A0HYM2"].diff(),
-        "usd": np.log(d["DTWEXBGS"]).diff(), "oil": np.log(d["DCOILWTICO"].where(d["DCOILWTICO"] > 0)).diff(),
-    })
-    out = pd.Series(np.nan, index=x.index)
+    """Correlation index on the dates each market actually printed, then carried onto the S&P calendar.
+
+    Changes are taken on each series' own observations, so a series FRED has not posted yet (oil runs
+    a few days behind) or a bond-market holiday never shows up as a fake zero change. A day's value
+    uses data through that day only; the S&P calendar gets the latest value known (no look-ahead)."""
+    raw = d.attrs.get("raw", d)
+    tf = {"DGS2": "diff", "DGS10": "diff", "BAMLC0A0CM": "diff", "BAMLH0A0HYM2": "diff",
+          "DTWEXBGS": "logdiff", "DCOILWTICO": "logdiff"}
+    cols = {}
+    for c, how in tf.items():
+        v = raw[c].dropna()
+        cols[c] = v.diff() if how == "diff" else np.log(v.where(v > 0)).diff()
+    x = pd.DataFrame(cols).sort_index()
+    x = x[x.notna().sum(axis=1) >= 4]                         # a day counts once most of the panel printed
+    obs = pd.Series(np.nan, index=x.index)
     vals = x.values
     for i in range(win, len(x)):
         w = vals[i - win + 1:i + 1]
-        cols = [j for j in range(w.shape[1]) if np.isfinite(w[:, j]).sum() >= win - 3]   # spreads start in 2023
-        if len(cols) < 4:
+        keep = [j for j in range(w.shape[1]) if np.isfinite(w[:, j]).sum() >= win - 3]   # spreads start in 2023
+        if len(keep) < 4:
             continue
-        w = w[:, cols]
+        w = w[:, keep]
         w = w[np.isfinite(w).all(axis=1)]
         if len(w) < win - 3:
             continue
         c = np.corrcoef(w, rowvar=False)
-        k = len(cols)
-        out.iloc[i] = (np.abs(c).sum() - k) / (k * (k - 1))
-    return out
+        k = len(keep)
+        obs.iloc[i] = (np.abs(c).sum() - k) / (k * (k - 1))
+    return obs.reindex(obs.index.union(d.index)).ffill(limit=5).reindex(d.index)
+
+
+def pct_rank(w):
+    """Percentile of the last value against the previous ones in the window, ignoring gaps."""
+    if np.isnan(w[-1]):
+        return np.nan
+    past = w[:-1][np.isfinite(w[:-1])]
+    return (past <= w[-1]).mean() if len(past) else np.nan
 
 
 def fed_events(d):
@@ -244,9 +266,11 @@ def build(d):
     d["vrp"] = d["VIXCLS"] - d["rv_fwd"]
     d["vrp_trail"] = d["VIXCLS"] - d["rv_trail"]
     d["dep"] = dependence(d)
-    d["dep_pct"] = d["dep"].rolling(252, min_periods=120).apply(
-        lambda w: (w[:-1] <= w[-1]).mean() if len(w) > 1 else np.nan, raw=True)
-    hi_dep = d["dep_pct"] > DEP_PCT_OFF
+    d["dep_pct"] = d["dep"].rolling(252, min_periods=120).apply(pct_rank, raw=True)
+    # the switch for an entry at today's close uses the correlation index through YESTERDAY:
+    # FRED posts yields, spreads, the dollar and oil after the equity close, so today's value is not known yet
+    d["sig_pct"] = d["dep_pct"].shift(1)
+    hi_dep = d["sig_pct"] > DEP_PCT_OFF
     ev = fed_events(d)
     d["fed_on"] = switch(d, ev)
     d["on"] = ~hi_dep
@@ -295,11 +319,11 @@ def build(d):
         dep_jump_quiet_fomc=round(float(np.mean([j for s, j in jump if not s])), 4),
         dep_jump_any_day=round(float(rnd.mean()), 4),
         vrp_high_dep=round(float(d.loc[k & hi_dep, "vrp"].mean()), 2),
-        vrp_low_dep=round(float(d.loc[k & (d["dep_pct"] <= DEP_PCT_OFF), "vrp"].mean()), 2),
+        vrp_low_dep=round(float(d.loc[k & ~hi_dep, "vrp"].mean()), 2),
         rv_high_dep=round(float(d.loc[k & hi_dep, "rv_fwd"].mean()), 2),
-        rv_low_dep=round(float(d.loc[k & (d["dep_pct"] <= DEP_PCT_OFF), "rv_fwd"].mean()), 2),
+        rv_low_dep=round(float(d.loc[k & ~hi_dep, "rv_fwd"].mean()), 2),
         vix_high_dep=round(float(d.loc[k & hi_dep, "VIXCLS"].mean()), 2),
-        vix_low_dep=round(float(d.loc[k & (d["dep_pct"] <= DEP_PCT_OFF), "VIXCLS"].mean()), 2),
+        vix_low_dep=round(float(d.loc[k & ~hi_dep, "VIXCLS"].mean()), 2),
         days_high_dep=int((k & hi_dep).sum()),
         n_fomc=len(ev), n_surprise=sum(e["surprise"] for e in ev),
         off_days=int((~d["on"]).sum()), fed_off_days=int((~d["fed_on"]).sum()), days=int(len(d)),
@@ -318,8 +342,8 @@ def build(d):
             S += w * (G + G.T)
         se = np.sqrt(np.diag(XtX_inv @ S @ XtX_inv))
         return beta, se
-    tk = d.loc[k & d["dep_pct"].notna()]
-    hi_t = (tk["dep_pct"] > DEP_PCT_OFF).astype(float).values
+    tk = d.loc[k & d["sig_pct"].notna()]
+    hi_t = (tk["sig_pct"] > DEP_PCT_OFF).astype(float).values
     one_ = np.ones(len(tk))
     b1, s1 = nw(d.loc[k, "vrp"].values, np.ones((int(k.sum()), 1)))
     b2, s2 = nw(tk["vrp"].values, np.column_stack([one_, hi_t]))
@@ -337,7 +361,7 @@ def build(d):
     edges = [0, .2, .4, .6, .8, 1.0001]
     buckets = []
     for lo_, hi_ in zip(edges, edges[1:]):
-        m_ = k & (d["dep_pct"] >= lo_) & (d["dep_pct"] < hi_)
+        m_ = k & (d["sig_pct"] >= lo_) & (d["sig_pct"] < hi_)
         buckets.append(dict(lo=lo_, hi=min(hi_, 1.0), n=int(m_.sum()), vrp=round(float(d.loc[m_, "vrp"].mean()), 2),
                             vix=round(float(d.loc[m_, "VIXCLS"].mean()), 2), rv=round(float(d.loc[m_, "rv_fwd"].mean()), 2),
                             neg=round(float((d.loc[m_, "vrp"] < 0).mean()), 3)))
@@ -348,31 +372,75 @@ def build(d):
     yearly = {str(y): dict(vrp=round(float(g["vrp"].mean()), 2), neg=round(float((g["vrp"] < 0).mean()), 3))
               for y, g in vk.groupby(vk.index.year)}
 
-    # live record since inception: daily theta-minus-gamma P&L of the ladder, entries only while the switch is on
-    #   each open straddle e earns  (1/N) * 1/2 * Gamma_e * S_{t-1}^2 * (sigma_e^2/252 - r_t^2)  per day
+    # live record since inception. Two views of the same ladder, one 1/21 rung sold at each close while the switch is on:
+    #   carry: theta minus gamma, what the trade earns if held to expiry
+    #          each rung e earns (1/N) * 1/2 * Gamma_t * S_{t-1}^2 * (sigma_e^2/252 - r_t^2) on day t,
+    #          Gamma_t = Black-Scholes gamma at yesterday's price and time left, at the vol the rung was sold at
+    #   mtm:   Black-Scholes mark-to-market with today's VIX - haircut, plus the delta hedge (includes vol changes)
+    # Rows already published are frozen: they are copied from the last tracker.json, never recomputed.
+    raw = d.attrs.get("raw", d)
     S_ = (d["SP500"] * SPY_PER_SPX).values
     sig_ = ((d["VIXCLS"] - IV_HAIRCUT).clip(lower=5) / 100).values
     r_ = np.log(d["SP500"]).diff().values
-    on_ = d["on"].values
     dates_ = d.index
+    printed = raw["VIXCLS"].reindex(dates_).notna().values & raw["SP500"].reindex(dates_).notna().values
+    prev = {}
+    try:
+        old = json.loads(OUT.read_text())
+        if old.get("live_version") == LIVE_VERSION:
+            prev = {row["date"]: row for row in old.get("live", [])}
+    except Exception:
+        pass
     i0 = int(np.searchsorted(dates_, pd.Timestamp(INCEPTION)))
-    live, cum_ = [], 0.0
+    on_ = d["on"].values.copy()
+    for t in range(i0, len(d)):                               # published switch decisions win over recomputed ones
+        row = prev.get(str(dates_[t].date()))
+        if row:
+            on_[t] = row["switch"] == "ON"
+
+    def bs_straddle(S, K, tau, v):
+        if tau <= 1e-9:
+            return abs(S - K), (1.0 if S > K else -1.0)
+        d1 = (math.log(S / K) + 0.5 * v * v * tau) / (v * math.sqrt(tau))
+        d2 = d1 - v * math.sqrt(tau)
+        Nn = NormalDist().cdf
+        return S * (2 * Nn(d1) - 1) - K * (2 * Nn(d2) - 1), 2 * Nn(d1) - 1
+
+    def bs_gamma(S, K, tau, v):                            # straddle gamma = 2 x call gamma
+        d1 = (math.log(S / K) + 0.5 * v * v * tau) / (v * math.sqrt(tau))
+        return 2 * math.exp(-d1 * d1 / 2) / math.sqrt(2 * math.pi) / (S * v * math.sqrt(tau))
+
+    live, cum_, mcum_ = [], 0.0, 0.0
     for t in range(i0, len(d)):
-        pnl = 0.0
+        key = str(dates_[t].date())
+        if key in prev:
+            row = prev[key]
+            cum_, mcum_ = row["cum"], row.get("mtm_cum", 0.0)
+            live.append(row)
+            continue
+        if not printed[t]:                                    # S&P or VIX not actually posted for this day yet
+            break
+        pnl = mtm = 0.0
         if t > i0:
             for e in range(max(i0, t - N), t):
                 if on_[e]:
-                    gamma = 2 * 0.3989 / (S_[e] * sig_[e] * math.sqrt(N / 252)) * 100
+                    gamma = 100 * bs_gamma(S_[t - 1], S_[e], (e + N - (t - 1)) / 252, sig_[e])   # today's gamma at the entry vol
                     pnl += 0.5 * gamma * S_[t - 1] ** 2 * (sig_[e] ** 2 / 252 - r_[t] ** 2) / N
+                    v0, dl0 = bs_straddle(S_[t - 1], S_[e], (e + N - (t - 1)) / 252, sig_[t - 1])
+                    v1, _ = bs_straddle(S_[t], S_[e], (e + N - t) / 252, sig_[t])
+                    mtm += 100 * (-(v1 - v0) + dl0 * (S_[t] - S_[t - 1])) / N
         if on_[t]:
             pnl -= COST / N
+            mtm -= COST / N
         cum_ += pnl
-        live.append(dict(date=str(dates_[t].date()), spx=round(float(d["SP500"].iloc[t]), 2),
+        mcum_ += mtm
+        live.append(dict(date=key, spx=round(float(d["SP500"].iloc[t]), 2),
                          ret=None if t == i0 else round(float(r_[t]) * 100, 2),
                          vix=round(float(d["VIXCLS"].iloc[t]), 2), rv=round(float(d["rv_trail"].iloc[t]), 2),
-                         dep_pct=round(float(d["dep_pct"].iloc[t]), 3), switch="ON" if on_[t] else "OFF",
+                         dep_pct=None if np.isnan(d["sig_pct"].iloc[t]) else round(float(d["sig_pct"].iloc[t]), 3),
+                         switch="ON" if on_[t] else "OFF",
                          open=int(sum(on_[e] for e in range(max(i0, t - N + 1), t + 1))),
-                         pnl=round(pnl, 2), cum=round(cum_, 2)))
+                         pnl=round(pnl, 2), cum=round(cum_, 2), mtm=round(mtm, 2), mtm_cum=round(mcum_, 2)))
 
     # wrong-if checks, on information known tonight
     vrp_known = d.loc[k, "vrp"]
@@ -398,7 +466,7 @@ def build(d):
     now = dict(date=str(d.index[-1].date()), vix=round(float(last["VIXCLS"]), 2), rv_trail=round(float(last["rv_trail"]), 2),
                vrp_trail=round(float(last["vrp_trail"]), 2), dep=round(float(last["dep"]), 3),
                dep_pct_1y=round(float(last["dep_pct"]), 2), dep_off_above=DEP_PCT_OFF,
-               switch="ON" if bool(last["on"]) else "OFF",
+               switch="ON" if not (last["dep_pct"] > DEP_PCT_OFF) else "OFF",   # decision for the next close
                last_fomc=ev[-1] if ev else None, last_surprise=sur[-1]["date"] if sur else None,
                next_fomc=nxt[0] if nxt else None, spx=round(float(last["SP500"]), 2))
 
@@ -409,8 +477,8 @@ def build(d):
                   rv_fwd=f(ch["rv_fwd"]), vrp=f(ch["vrp"]), dep=f(ch["dep"]), on=[bool(x) for x in ch["on"]],
                   fomc=[dict(date=e["date"], move_bp=e["move_bp"], surprise=e["surprise"]) for e in ev if e["date"] >= "2022-01-01"],
                   months=[str(p) for p in ladder_sw.index],
-                  cum={k_: f(v.cumsum()) for k_, v in variants.items()}, dep_pct=f(ch["dep_pct"]))
-    return dict(now=now, evidence=evidence, tests=tests, inception=INCEPTION, live=live, buckets=buckets, hist=hist, yearly=yearly, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
+                  cum={k_: f(v.cumsum()) for k_, v in variants.items()}, dep_pct=f(ch["sig_pct"]))
+    return dict(now=now, evidence=evidence, tests=tests, inception=INCEPTION, live_version=LIVE_VERSION, live=live, buckets=buckets, hist=hist, yearly=yearly, perf={k_: perf(v) for k_, v in variants.items()}, haircut=haircut,
                 wrong_if=wrong, charts=charts,
                 params=dict(window=N, dep_window=DEP_WIN, dep_pct_off=DEP_PCT_OFF, surprise_bp=SURPRISE_BP, off_min=OFF_MIN, off_max=OFF_MAX,
                             iv_haircut=IV_HAIRCUT, cost_per_straddle=COST, start=START),
