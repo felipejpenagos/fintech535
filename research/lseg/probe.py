@@ -1,77 +1,32 @@
-"""What option-implied history does LSEG have for SPY / S&P 500?
-Prints only metadata (row counts, date ranges, column names), never values: the repo's logs are public."""
+"""Probe: is LSEG refusing because of a request quota, or because of our RICs? Metadata only."""
 import datetime as dt, os, sys, warnings
 warnings.filterwarnings("ignore")
 sys.path.insert(0, "hw5-final-cycle/src")
 import lseg.data as ld
 from lseg.data.content import historical_pricing as hp
 from rics import build_ric
-
 s = ld.session.platform.Definition(app_key=os.environ["LSEG_APP_KEY"],
     grant=ld.session.platform.GrantPassword(username=os.environ["LSEG_USERNAME"], password=os.environ["LSEG_PASSWORD"]),
     signon_control=True).get_session(); s.open(); ld.session.set_default(s)
 today = dt.date.today()
-
-def meta(label, df):
-    if df is None or len(df) == 0:
-        print(f"{label}: empty"); return
-    cols = [str(c) for c in df.columns][:12]
-    nn = {c: int(df[c].notna().sum()) for c in df.columns[:12]}
-    print(f"{label}: {len(df)} rows {str(df.index.min())[:10]} .. {str(df.index.max())[:10]} cols={cols} nonnull={nn}")
-
-def summ(ric, start="1995-01-01", fields=None, interval=hp.Intervals.DAILY):
+def n(ric, start, end, fields=("BID", "ASK")):
     try:
-        kw = dict(universe=ric, start=start, end=today.isoformat(), interval=interval)
-        if fields: kw["fields"] = fields
-        return hp.summaries.Definition(**kw).get_data().data.df
+        df = hp.summaries.Definition(universe=ric, start=str(start), end=str(end), interval=hp.Intervals.DAILY, fields=list(fields)).get_data().data.df
+        return f"{len(df)} rows" if df is not None else "none"
     except Exception as e:
-        print(f"{ric}: FAILED {type(e).__name__}: {str(e)[:120]}"); return None
-
-print("== 1. volatility / correlation index RICs")
-for r in [".VIX", ".VIX3M", ".VXV", ".VIX9D", ".VVIX", ".SKEW", ".COR1M", ".COR3M", ".COR9D", ".KCJ", ".ICJ", ".JCJ", ".VXD", ".VIX1D"]:
-    meta(r, summ(r))
-
-print("== 2. ATM implied-vol RICs")
-for r in ["SPYATMIV.U", "SPY.ATMIV", ".SPXATMIV", "SPXATMIV.U", "SPXATMIV", "SPYIV.U", "SPY30IV.U"]:
-    meta(r, summ(r, start="2005-01-01"))
-
-print("== 3. discovery search")
-for q in ["SPY at the money implied volatility", "S&P 500 implied volatility 30 day", "SPY implied volatility"]:
-    try:
-        df = ld.discovery.search(view=ld.discovery.Views.SEARCH_ALL, query=q, top=12, select="RIC,DocumentTitle")
-        print(q, "->", [(r_.RIC, str(r_.DocumentTitle)[:50]) for r_ in df.itertuples()] if df is not None else None)
-    except Exception as e:
-        print(q, "FAILED", type(e).__name__)
-
-print("== 4. TR fields")
-for uni in ["SPY", ".SPX"]:
-    for f in ["TR.30DayAtTheMoneyImpliedVolatilityIndexForCallOptions", "TR.30DayAtTheMoneyImpliedVolatilityIndexForPutOptions",
-              "TR.ImpliedVolatility", "TR.ATMImpliedVolatility", "TR.30DATMIVCall", "TR.IVATM30"]:
-        try:
-            df = ld.get_history(universe=uni, fields=[f], start="2010-01-01", end=today.isoformat())
-            meta(f"{uni} {f}", df)
-        except Exception as e:
-            print(f"{uni} {f}: FAILED {type(e).__name__}: {str(e)[:100]}")
-
-print("== 5. expired SPY options: how far back do daily bars go?")
-spy = summ("SPY", start="2008-01-01")
-meta("SPY", spy)
-close_col = next((c for c in ["TRDPRC_1", "CLOSE", "OFF_CLOSE"] if spy is not None and c in spy.columns), None)
-def third_friday(y, m):
-    d = dt.date(y, m, 15); return d + dt.timedelta(days=(4 - d.weekday()) % 7)
-for (y, m) in [(2011, 3), (2013, 6), (2015, 3), (2017, 6), (2018, 3), (2019, 6), (2020, 3), (2021, 6), (2022, 3), (2023, 6), (2024, 3), (2025, 6), (2026, 3), (2026, 11)]:
-    ex = third_friday(y, m)
-    try:
-        ref = spy[close_col].astype(float).loc[:str(ex - dt.timedelta(days=30))].dropna().iloc[-1]
-    except Exception:
-        print(ex, "no SPY ref"); continue
-    K = float(round(ref))
-    for cp in ("C", "P"):
-        ric = build_ric("SPY", ex, K, cp, as_of=today)
-        df = summ(ric, start=str(ex - dt.timedelta(days=45)), fields=["BID", "ASK", "TRDPRC_1"])
-        if df is None or len(df) == 0:
-            print(f"{ex} {cp} {ric}: empty"); continue
-        nb = int(df["BID"].notna().sum()) if "BID" in df else -1
-        nt = int(df["TRDPRC_1"].notna().sum()) if "TRDPRC_1" in df else -1
-        print(f"{ex} {cp} {ric}: {len(df)} rows, bid {nb}, trade {nt}")
+        m = str(e); return "NOT FOUND (70005)" if "70005" in m else f"ERR {type(e).__name__} {'429' if '429' in m else ''} {m[:90]}"
+D = dt.date
+print("A. known-good expired Friday contract from the research pull:", n("SPYK202676000.U^K26", D(2026, 10, 23), D(2026, 11, 20)))
+print("B. SPY itself:", n("SPY", D(2026, 11, 20), today, ("TRDPRC_1",)))
+spy_k = 685.0
+for label, ex in [("live Fri 11 Dec", D(2026, 12, 11)), ("live Fri 18 Dec (monthly)", D(2026, 12, 18)), ("live Tue 15 Dec", D(2026, 12, 15)),
+                  ("live Wed 16 Dec", D(2026, 12, 16)), ("live Fri 8 Jan", D(2027, 1, 8)), ("live Tue 5 Jan", D(2027, 1, 5))]:
+    for K in (spy_k - 10, spy_k, spy_k + 10):
+        ric = build_ric("SPY", ex, K, "C", as_of=today)
+        print(f"C. {label:26s} {ric:22s}", n(ric, today - dt.timedelta(days=10), today))
+for label, ex, K in [("expired Tue 1 Jul 2025", D(2025, 7, 1), 610.0), ("expired Wed 2 Jul 2025", D(2025, 7, 2), 610.0),
+                     ("expired Mon 30 Jun 2025", D(2025, 6, 30), 610.0), ("expired Thu 6 Nov 2025", D(2025, 11, 6), 680.0),
+                     ("expired Tue 25 Nov 2025", D(2025, 11, 25), 670.0), ("expired Fri 28 Nov 2025", D(2025, 11, 28), 670.0)]:
+    ric = build_ric("SPY", ex, K, "C", as_of=today)
+    print(f"D. {label:26s} {ric:22s}", n(ric, ex - dt.timedelta(days=30), ex))
 s.close()
