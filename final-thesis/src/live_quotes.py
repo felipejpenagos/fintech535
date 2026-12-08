@@ -88,6 +88,7 @@ def replay_leg(quotes, spot, entry, expiry, K, cp):
     days = spot.loc[entry:min(expiry, spot.index[-1])].index
     if len(days) == 0 or entry not in quotes.index:
         return None
+    quotes = quotes.astype("float64")
     bid, ask = quotes.loc[entry, "BID"], quotes.loc[entry, "ASK"]
     if not (np.isfinite(bid) and np.isfinite(ask) and bid > 0 and ask >= bid):
         return None
@@ -193,7 +194,7 @@ def bars(ric, start, end, fields=None):
             if df is None or df.empty:
                 return None
             df.index = pd.to_datetime(df.index).tz_localize(None).normalize() if getattr(df.index, "tz", None) else pd.to_datetime(df.index).normalize()
-            return df.apply(pd.to_numeric, errors="coerce").groupby(level=0).last()
+            return df.apply(pd.to_numeric, errors="coerce").astype("float64").groupby(level=0).last()   # LSEG may return pd.NA
         except Exception as e:
             if "70005" in str(e) or "not found" in str(e).lower():
                 return None
