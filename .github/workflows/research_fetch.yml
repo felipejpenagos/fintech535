@@ -1,0 +1,41 @@
+name: Research - LSEG data pull (encrypted artifact)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["research/lseg/fetch.py", ".github/workflows/research_fetch.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q lseg-data pandas
+      - name: Pull (prints counts only)
+        env:
+          LSEG_APP_KEY: ${{ secrets.LSEG_APP_KEY }}
+          LSEG_USERNAME: ${{ secrets.LSEG_USERNAME }}
+          LSEG_PASSWORD: ${{ secrets.LSEG_PASSWORD }}
+        run: python research/lseg/fetch.py
+      - name: Encrypt (raw LSEG data must not be public; only the holder of the private key can read it)
+        run: |
+          tar czf data.tgz research/data
+          openssl rand -hex 32 > k
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in data.tgz -out data.enc -pass file:k
+          openssl pkeyutl -encrypt -pubin -inkey research/lseg/pub.pem -in k -out k.enc
+          rm -rf k data.tgz research/data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-data
+          path: |
+            data.enc
+            k.enc
+          retention-days: 3
