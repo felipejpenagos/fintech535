@@ -259,21 +259,28 @@ def main():
     todo = [c for c in cands if str(c[0].date()) not in cache]
 
     def job(c):
+        """Sell the listed strike nearest to the close that has entry-day quotes for both legs.
+        After a big move the exact at-the-money strike is often listed only the next day."""
         entry, expiry = c
-        K = float(round(spy[entry]))
-        legs, used = [], None
-        for cp in ("C", "P"):
-            series = None
-            for ex in ([used] if used is not None else (expiry, expiry - pd.Timedelta(days=1), expiry + pd.Timedelta(days=1))):
-                ric = build_ric("SPY", ex.date(), K, cp, as_of=today.date())       # ^suffix only once expired
-                q = bars(ric, entry, min(ex, today), ["BID", "ASK"])
-                if q is not None and entry in q.index:
-                    series, used = replay_leg(q, spy, entry, ex, K, cp), ex
-                    break
-            legs.append(series)
-        if any(l is None for l in legs):
-            return None
-        return entry, used, K, legs[0].add(legs[1])
+        S0 = spy[entry]
+        k0 = float(round(S0))
+        strikes = sorted({k0 + d for d in range(-5, 6)}, key=lambda k: (abs(k - S0), k))
+        for ex in (expiry, expiry - pd.Timedelta(days=1)):                        # holiday Friday -> Thursday
+            for K in strikes:
+                qc = bars(build_ric("SPY", ex.date(), K, "C", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
+                if qc is None:
+                    if K == strikes[0]:
+                        break                                                   # expiry not listed: try the other expiry
+                    continue
+                if entry not in qc.index:
+                    continue                                                    # strike listed later: try the next nearest
+                qp = bars(build_ric("SPY", ex.date(), K, "P", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
+                if qp is None or entry not in qp.index:
+                    continue
+                lc, lp = replay_leg(qc, spy, entry, ex, K, "C"), replay_leg(qp, spy, entry, ex, K, "P")
+                if lc is not None and lp is not None:
+                    return entry, ex, K, lc.add(lp)
+        return None
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         res = [r for r in pool.map(job, todo) if r is not None]
