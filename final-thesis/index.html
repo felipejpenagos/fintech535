@@ -73,12 +73,13 @@ dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}d
 
 <!-- ============================== 1 THESIS ============================== -->
 <section class="page" id="pg-thesis" data-n="1" data-title="Thesis">
-<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but the premium disappears when rates, credit, the dollar and oil start moving together. Every day I sell a delta-hedged one-month at-the-money SPY straddle, skip it when that cross-asset correlation is in its top 20% of the past year, size it inversely to implied variance, and on days when the VIX has just hit a fresh one-month high I buy the straddle instead.</div>
+<div class="thesis">S&amp;P 500 options charge for more variance than the index delivers, but the premium disappears when rates, credit, the dollar and oil start moving together. Every day I sell a delta-hedged one-month at-the-money SPY straddle, but only when that cross-asset correlation is below its 80th percentile and the S&amp;P is above its 200-day average; I sell more when implied correlation is expensive and less when implied vol is already high, and on days when the VIX has just hit a fresh one-month high I buy the straddle instead.</div>
 
 <div class="label">In plain language</div>
 <p>Index options are insurance on the stock market, and insurance is usually overpriced. Selling it and hedging away the direction of the market collects the gap between the volatility options price and the volatility that shows up.</p>
 <p>The insurance pays out when everything moves together. When one macro shock hits rates, credit, the dollar and oil at once, the stocks inside the index stop cancelling each other out and the index moves as much as the insurance priced, or more. So I measure how tightly those four markets move, stand aside when they lock together, and sell smaller when volatility is already high.</p>
 <p>And when volatility is spiking, I switch sides. Right after the VIX hits a new one-month high, insurance is underpriced for a while: volatility keeps rising before the premium catches up (Cheng, 2019). On those days I buy the straddle, still delta-hedged, so the book earns from the spike instead of standing in front of it.</p>
+<p>Two more rules came out of the research. Crashes cluster in downtrends, so I only sell while the S&amp;P is above its 200-day average. And because the index premium is a price for correlation risk, I sell more when that price (CBOE implied correlation) is high.</p>
 <p>Testing this on twenty years of data and eleven years of real SPY option quotes changed the details (section 3): the premium is smaller at the money than the VIX suggests, the switch is the filter that holds up best out of sample, and sizing by implied variance adds to it. The edge is real but thin, so the live record is judged over years, not weeks.</p>
 
 <div class="label">How it runs</div>
@@ -87,7 +88,9 @@ flowchart LR
   A["FRED nightly:<br/>2y, 10y, IG, HY, dollar, oil"] --> E["20-day cross-asset<br/>correlation"]
   E --> F{"top 20% of<br/>its past year?"}
   F -- yes --> G[skip today]
-  F -- no --> H["sell 1M ATM SPY straddle<br/>size = (typical vol / ATM vol)²"]
+  F -- no --> TR{"S&P above its<br/>200-day average?"}
+  TR -- no --> G
+  TR -- yes --> H["sell 1M ATM SPY straddle<br/>size = (typical vol / ATM vol)² × implied-corr factor"]
   V{"VIX at a fresh<br/>1-month high?"} -- yes --> B["buy the straddle<br/>(at the ask, 1x)"]
   V -- no --> F
   B --> I
@@ -131,7 +134,7 @@ flowchart LR
 <p class="source">Source: LSEG (SPY options, SPY, SPX 30-day ATM implied vol, CBOE COR1M); FRED; author calculations. Raw quotes are never published, only derived P&amp;L.</p>
 <div class="fig-title"><b>Figure 1</b> · Cumulative live P&amp;L, bp of notional, one straddle open</div>
 <div class="chart sm"><canvas id="c_live"></canvas></div>
-<p class="source">Control: sell every day, no switch, no sizing. Shadow rule: the thesis book, but sells only when CBOE implied correlation is above its 1-year median (section 3, finding 9). Tracked, not traded.</p>
+<p class="source">Control: sell every day, no filters, no sizing. v3: the rule before the trend filter and correlation sizing (section 3, Finding 12), kept to show what the last research round changed.</p>
 
 <div class="fig-title"><b>Table 2</b> · Wrong-if tests, checked nightly on real quotes</div>
 <table id="wtable"><tr><th>Wrong if</th><th class="n">Tonight</th><th class="n">Trips at</th><th>Status</th></tr></table>
@@ -229,6 +232,20 @@ flowchart LR
 <p class="source" id="s_src">Source: LSEG; FRED; author calculations.</p>
 <p>It was found after the main protocol, so it counts as one more trial. It is adopted because it is consistent everywhere it can be checked (design years, test years, both halves of the real-quote sample), follows a published mechanism, and is one line of logic rather than a fitted model.</p>
 
+<h3>Finding 12 · A research loop: eight hypotheses, two kept</h3>
+<p>With the drivers known (Finding 11), I ran a loop: state a hypothesis with a mechanism, fix the rule before looking, test it on both the 20-year simulation (design 2006–2014, test 2015–2026) and the real quotes, keep it only if it holds in every split, then let the result suggest the next hypothesis.</p>
+<div class="fig-title"><b>Table 14</b> · The loop, in order (Sharpe before → after)</div>
+<div style="overflow-x:auto"><table id="t_loop"></table></div>
+<p><b>What it found.</b> On real quotes, a short straddle sold above the 200-day average earned <b id="l_ta">…</b> bp and one sold below it lost <b id="l_tb">…</b>. Above the trend, trades sold when implied correlation was expensive earned <b id="l_ch">…</b> bp against <b id="l_cl">…</b>. Loops 3–5 show a pattern worth knowing: once the regime rules are in, further filters trade return for tail risk one for one and leave the Sharpe where it is.</p>
+<p><b>An unexpected result.</b> Sizing by the correlation <i>premium</i> (implied minus realized megacap correlation) did worse than sizing by the implied <i>level</i>. One hypothesis: low implied correlation means the market prices diversification that can fail at once when a few megacaps dominate the index. October 2026 fits: implied correlation sat at its 14th percentile before the AI selloff. Index-weight data would test this; for now it is a hypothesis.</p>
+<div class="fig-title"><b>Table 15</b> · v4 against v3</div>
+<div style="overflow-x:auto"><table id="t_v4"></table></div>
+<div class="two">
+  <div><div class="fig-title"><b>Figure 11</b> · Real quotes, 2015–2026 (cumulative % of notional)</div><div class="chart sm"><canvas id="l_curve_real"></canvas></div></div>
+  <div><div class="fig-title"><b>Figure 12</b> · Simulated on real ATM vol with costs, 2006–2026</div><div class="chart sm"><canvas id="l_curve_syn"></canvas></div></div>
+</div>
+<p class="source" id="l_src">Source: LSEG; FRED; author calculations.</p>
+
 <h3>Finding 11 · What actually drives the P&amp;L</h3>
 <p>Regressing each trade's P&amp;L on the S&amp;P's return over the same weeks, with separate slopes for up and down markets, splits it into a premium and a market exposure that needs no hedging model:</p>
 <div class="fig-title"><b>Table 11</b> · P&amp;L per trade (bp) = alpha + up-slope × return + extra down-slope × min(return, 0)</div>
@@ -267,7 +284,9 @@ flowchart LR
 <div class="eq">$$\sigma_I^2 \;=\; \sum_i\sum_j w_i w_j\,\rho_{ij}\,\sigma_i\sigma_j \;\approx\; \bar\rho\,\bar\sigma^2, \qquad \frac{\partial \sigma_I^2}{\partial \bar\rho} \;=\; \bar\sigma^2 > 0$$</div>
 <p>Selling index variance is partly selling correlation. In a normal market single-stock moves cancel; when one macro shock drives everything, \(\bar\rho\) jumps and realized index variance catches up with implied. The premium for bearing that risk shows up in implied correlation (Driessen, Maenhout and Vilkov, 2009), which is why expensive correlation pays when it is not realized (Table 8).</p>
 <h3>The switch and the size</h3>
-<div class="eq">$$D_t = \frac{2}{k(k-1)}\sum_{i&lt;j}\left|\hat\rho_{ij,t}\right|, \qquad s_t = \mathbb 1\!\left\{\hat F_{t-1}(D_{t-1}) \le 0.8\right\}, \qquad q_t = \begin{cases}-1 & \text{VIX}_{t-1} = \max_{21}\text{VIX} \;\;(\text{buy})\\ s_t\cdot\text{clip}\!\left(\left(\tilde\sigma_{t-1}/\sigma^{\text{ATM}}_{t-1}\right)^2,\,0.25,\,2\right) & \text{otherwise (sell)}\end{cases}$$</div>
+<div class="eq">$$D_t = \frac{2}{k(k-1)}\sum_{i&lt;j}\left|\hat\rho_{ij,t}\right|, \qquad s_t = \mathbb 1\!\left\{\hat F_{t-1}(D_{t-1}) \le 0.8\right\}, $$</div>
+<div class="eq">$$q_t = \begin{cases}-1 & \text{VIX}_{t-1} = \max_{21}\text{VIX} \;\;(\text{buy})\\ s_t\,u_t\cdot\text{clip}\!\left(\left(\tilde\sigma_{t-1}/\sigma^{\text{ATM}}_{t-1}\right)^2,\,0.25,\,2\right)\cdot \min\!\left(2,\,2\hat G_{t-1}(\rho^{\text{impl}}_{t-1})\right) & \text{otherwise (sell)}\end{cases}$$</div>
+<p>\(u_t = 1\) when the S&amp;P closed above its 200-day average the day before; \(\hat G\) is the past-year percentile of CBOE implied correlation (COR1M), so the correlation factor averages 1 and ranges from 0 to 2.</p>
 <p>\(D\) is the 20-day mean absolute correlation of daily changes in the 2y and 10y yields, IG and HY spreads, the dollar and oil (the VIX is left out so the switch does not reuse what it times). \(\hat F\) is its empirical distribution over the past year. Everything uses data through the day before the trade. The 80% cutoff was set once and not tuned.</p>
 </section>
 
@@ -289,11 +308,11 @@ flowchart LR
 <div class="three">
   <div class="box"><h4>Rates</h4><p style="margin:0">The Fed has held 3½ to 3¾% since the start of the year. A hawkish surprise that drags bonds, credit and the dollar together raises cross-asset correlation, which is when the switch turns off. Fed surprises alone did not predict correlation (H3).</p></div>
   <div class="box"><h4>The tech selloff</h4><p style="margin:0">Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. The October–November selloff stayed inside equities, which is the case the switch cannot see (Finding 9). Implied correlation is the candidate fix being tracked.</p></div>
-  <div class="box"><h4>Switch and size now</h4><p style="margin:0">Correlation sits at the <b id="m_dep">…</b> percentile of its past year, so the next entry is <b id="m_sw">…</b>; if sold, the size would be <b id="m_size">…</b>x. Margin on a short straddle is about 20% of notional (<b id="m_margin">…</b> per SPY straddle), and the collateral earns T-bill interest.</p></div>
+  <div class="box"><h4>Switch and size now</h4><p style="margin:0">Correlation sits at the <b id="m_dep">…</b> percentile of its past year, the S&amp;P is <b id="m_tr">…</b> its 200-day average, so the next entry is <b id="m_sw">…</b>; if sold, the size would be <b id="m_size">…</b>x. Margin on a short straddle is about 20% of notional (<b id="m_margin">…</b> per SPY straddle), and the collateral earns T-bill interest.</p></div>
 </div>
 <h3>What breaks it</h3>
 <p>A broad risk-off (spreads widening, the dollar jumping, everything falling together) turns the switch off, which is the design working. The danger is a crash that starts inside equities while macro correlation stays calm, like October 2026: the switch does not react and a short straddle loses on gamma. Position size and the losing-streak test matter more than the switch there.</p>
-<div class="fig-title"><b>Table 13</b> · Catalysts ahead</div>
+<div class="fig-title"><b>Table 16</b> · Catalysts ahead</div>
 <table>
 <tr><th>Date</th><th>Event</th><th>Why it matters here</th></tr>
 <tr><td>9 Dec 2026</td><td>FOMC decision, 2 pm ET, with projections</td><td>A surprise that moves the 2-year yield 10 bp or more is marked on the tracker; watch whether correlation follows.</td></tr>
@@ -310,7 +329,8 @@ flowchart LR
 <dt>Data</dt><dd>LSEG: expired and live SPY option quotes (daily bid/ask), SPY, SPX and SPY 30-day ATM implied vol (SPXATMIV.U), VIX, VIX3M, VIX9D, VVIX, CBOE implied correlation (COR1M). FRED: 2y and 10y Treasury, IG and HY spreads, broad dollar, WTI, VIX, S&amp;P 500. LSEG data is pulled inside GitHub Actions; research pulls are encrypted before they leave the runner, and only derived numbers are published.</dd>
 <dt>Trade</dt><dd>Live record: every trading day at the close, one SPY call and put at the listed strike nearest the close (with quotes that day), on the Friday expiry 25–31 days out (Thursday if that Friday is a holiday); SPY's Monday–Thursday expiries are listed only two weeks ahead. Sold at the bid, or bought at the ask when the VIX closed at a fresh 21-day high the day before. Research and the rolling check: Friday entries, Friday expiry four weeks out. Hedge at each close with SPY at the Black-Scholes delta of each leg's implied vol (rate 3.75%, dividend yield 1.3%), $0.01 per share traded, dividends accrued on the hedge. Mark at mid; settle at intrinsic.</dd>
 <dt>Switch</dt><dd>Off when the previous day's correlation index is above the 80th percentile of its past year. Correlation changes are taken on the days each market actually printed, so a series FRED has not posted yet never counts as a zero move.</dd>
-<dt>Size</dt><dd>Sells: (median ATM vol over the past year / ATM vol the day before)², between 0.25x and 2x. Buys: 1x.</dd>
+<dt>Trend</dt><dd>Sells only while SPY closed above its 200-day average the day before.</dd>
+<dt>Size</dt><dd>Sells: (median ATM vol over the past year / ATM vol the day before)², between 0.25x and 2x, times 2 × the past-year percentile of CBOE implied correlation (0 to 2). Buys: 1x.</dd>
 <dt>Research protocol</dt><dd>Signals and rules designed on 2006–2014 with a simulated hedge on real ATM vol (correlation 0.95 with real-quote P&amp;L); tested once on 2015–2026 real quotes. Newey–West standard errors; block bootstrap for the Sharpe gain; deflated Sharpe ratio for the 138 variants tried.</dd>
 <dt>Wrong-if calibration</dt><dd>Thresholds set so each test trips in about 5% of history. A 6-month average below zero, the original test, happened <span id="m_cal6">…</span> of the time in history and was dropped as uninformative.</dd>
 <dt>Live record</dt><dd>Starts 8 Dec 2026 on real quotes. Settled trades are stored as derived P&amp;L and never recomputed, so only open trades are requested from LSEG each night. A first record from 2–7 Dec used the VIX as a proxy for option prices; it was retired on 8 Dec when the research showed that proxy is biased.</dd>
@@ -326,6 +346,7 @@ flowchart LR
 <li>Corsi, F. (2009). A simple approximate long-memory model of realized volatility. <i>Journal of Financial Econometrics</i>.</li>
 <li>Driessen, J., Maenhout, P. and Vilkov, G. (2009). The price of correlation risk: evidence from equity options. <i>Journal of Finance</i>.</li>
 <li>Hull, J. and White, A. (2017). Optimal delta hedging for options. <i>Journal of Banking and Finance</i>.</li>
+<li>Moskowitz, T., Ooi, Y. H. and Pedersen, L. H. (2012). Time series momentum. <i>Journal of Financial Economics</i>.</li>
 <li>Moreira, A. and Muir, T. (2017). Volatility-managed portfolios. <i>Journal of Finance</i>.</li>
 </ul>
 <h3>Reproduce</h3>
@@ -372,10 +393,10 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
     set('t_spell',spells.length?Math.round(spells.reduce((a,b)=>a+b,0)/spells.length):'n/a');
     const sw=Q?Q.next_entry_switch:N.switch;
     $('cards').innerHTML=[['VIX',N.vix.toFixed(1)],['Realized vol, 1M',N.rv_trail.toFixed(1)],['Correlation pct',pct(N.dep_pct_1y)],
-      ['Next entry',Q&&Q.next_spike?'buy (VIX spike)':(sw==='ON'?'sell':'off, aside')],['Size if taken',Q?Q.next_size.toFixed(2)+'x':'n/a'],['Next Fed',N.next_fomc||'n/a']]
+      ['Next entry',Q&&Q.next_spike?'buy (VIX spike)':(sw==='ON'&&Q&&Q.next_trend==='UP'?'sell':'aside')],['Size if sold',Q?(Q.next_size*(Q.next_cor_size??1)).toFixed(2)+'x':'n/a'],['Next Fed',N.next_fomc||'n/a']]
       .map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('');
-    set('m_rv',N.rv_trail.toFixed(1));set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_sw',Q&&Q.next_spike?'a buy (VIX at a fresh 1-month high)':(sw==='ON'?'a sale':'skipped'));
-    set('m_size',Q?Q.next_size.toFixed(2):'n/a');set('m_margin',usd(D.margin_per_straddle));
+    set('m_rv',N.rv_trail.toFixed(1));set('m_vix',N.vix.toFixed(1));set('m_dep',pct(N.dep_pct_1y));set('m_tr',Q&&Q.next_trend==='UP'?'above':'below');set('m_sw',Q&&Q.next_spike?'a buy (VIX at a fresh 1-month high)':(sw==='ON'&&Q&&Q.next_trend==='UP'?'a sale':'skipped'));
+    set('m_size',Q?(Q.next_size*(Q.next_cor_size??1)).toFixed(2):'n/a');set('m_margin',usd(D.margin_per_straddle));
     const T=D.tests,h3=T.h3,h3ok=h3.jump_surprise>h3.jump_quiet;
     badge('h3b',h3ok?'b-good':'b-bad',h3ok?'supported':'not supported');
     set('h3r',`After a Fed decision that moved the 2-year yield 10 bp or more, the correlation index changed ${sg(h3.jump_surprise.toFixed(3))} over the next five days (n = ${h3.n_surprise}), against ${sg(h3.jump_quiet.toFixed(3))} after quiet meetings (n = ${h3.n_quiet}). This was the original switch from my independent study; it failed, which is why the switch uses the correlation level. The research question probably needs intraday Fed shocks and a DCC-GARCH model.`);
@@ -393,18 +414,19 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
   }
   // ---------------- live record on real quotes
   if(Q){
-    const L=Q.live.thesis,S=Q.live.shadow;
+    const L=Q.live.thesis,S=Q.live.v3||Q.live.shadow||{cum_bp:[],entries:[]};
     const A=Q.live.always||{entries:[],cum_bp:[]},ctl={};A.entries.forEach(r=>ctl[r.entry]=r);
-    let lt='<tr><th>Entry (close)</th><th class="n">Strike</th><th>Expiry</th><th>Switch</th><th>Thesis book</th><th class="n">Size</th><th class="n">Thesis P&amp;L, bp</th><th class="n">Control P&amp;L, bp</th><th>Status</th></tr>';
-    if(L.entries.length){lt+=L.entries.slice().reverse().map(r=>{const c=ctl[r.entry]||{};return `<tr><td>${r.entry}</td><td class="n">$${r.strike.toFixed(0)}</td><td>${r.expiry}</td><td class="${r.switch==='ON'?'ok':'no'}">${r.switch.toLowerCase()}</td><td>${r.taken?(r.side==='BUY'?'<b>buy</b> (spike)':'sell'):'skipped'}</td><td class="n">${r.taken?r.size.toFixed(2)+'x':'·'}</td><td class="n ${r.pnl_bp<0?'neg':''}">${r.pnl_bp==null?'·':sg(r.pnl_bp.toFixed(1))}</td><td class="n ${c.pnl_bp<0?'neg':''}">${c.pnl_bp==null?'·':sg(c.pnl_bp.toFixed(1))}</td><td>${r.status}</td></tr>`}).join('')}
-    else lt+=`<tr><td colspan="9" class="note">The first entry is the 8 Dec 2026 close; it appears here after tonight's update. The rolling three-year check below already runs on real quotes.</td></tr>`;
+    let lt='<tr><th>Entry (close)</th><th class="n">Strike</th><th>Expiry</th><th>Switch</th><th>Trend</th><th>Thesis book</th><th class="n">Size</th><th class="n">Thesis P&amp;L, bp</th><th class="n">Control P&amp;L, bp</th><th>Status</th></tr>';
+    if(L.entries.length){lt+=L.entries.slice().reverse().map(r=>{const c=ctl[r.entry]||{};return `<tr><td>${r.entry}</td><td class="n">$${r.strike.toFixed(0)}</td><td>${r.expiry}</td><td class="${r.switch==='ON'?'ok':'no'}">${r.switch.toLowerCase()}</td><td class="${r.trend==='UP'?'ok':'no'}">${(r.trend||'').toLowerCase()}</td><td>${r.taken?(r.side==='BUY'?'<b>buy</b> (spike)':'sell'):'skipped'}</td><td class="n">${r.taken?r.size.toFixed(2)+'x':'·'}</td><td class="n ${r.pnl_bp<0?'neg':''}">${r.pnl_bp==null?'·':sg(r.pnl_bp.toFixed(1))}</td><td class="n ${c.pnl_bp<0?'neg':''}">${c.pnl_bp==null?'·':sg(c.pnl_bp.toFixed(1))}</td><td>${r.status}</td></tr>`}).join('')}
+    else lt+=`<tr><td colspan="10" class="note">The first entry is the 8 Dec 2026 close; it appears here after tonight's update. The rolling three-year check below already runs on real quotes.</td></tr>`;
     $('livetable').innerHTML=lt;
-    if(L.entries.length)line('c_live',L.dates.map(d=>d.slice(5)),[['thesis book',L.cum_bp,NAVY,2.2],['control: sell every day',A.cum_bp,GRY,1.6,[5,3]],['shadow rule',S.cum_bp,LGRY,1.4,[2,3]]],v=>(+v).toFixed(0)+' bp');
+    if(L.entries.length)line('c_live',L.dates.map(d=>d.slice(5)),[['thesis book',L.cum_bp,NAVY,2.2],['control: sell every day',A.cum_bp,GRY,1.6,[5,3]],['v3 (previous rule)',S.cum_bp,LGRY,1.4,[2,3]]],v=>(+v).toFixed(0)+' bp');
     else $('c_live').parentElement.outerHTML='<p class="note">The line starts with the first trade taken.</p>';
     $('wtable').innerHTML+=Q.wrong_if.map(w=>`<tr><td>${w.rule}</td><td class="n">${w.value}</td><td class="n">${w.threshold}</td><td class="${w.tripped?'no':'ok'}">${w.tripped?'tripped':'holding'}</td></tr>`).join('');
     const Tr=Q.trailing,cum=Q.trailing_cum_pct;
-    line('c_roll',Q.trailing_months,[['thesis rule (switch, sizing, buy in spikes)',cum.thesis,NAVY,2.2],['always selling',cum.always,GRY,1.6,[5,3]],['shadow rule',cum.shadow,LGRY,1.4,[2,3]]],v=>(+v).toFixed(1)+'%');
-    if(Tr.always&&Tr.thesis)set('roll_src',`Last three years, ${Q.counts.settled} settled trades, sold at the bid. Sharpe: thesis ${Tr.thesis.sharpe}, always ${Tr.always.sharpe}, shadow ${Tr.shadow?Tr.shadow.sharpe:'n/a'}; max drawdown ${Tr.thesis.maxdd_pct}% vs ${Tr.always.maxdd_pct}%. Source: LSEG; author calculations.`);
+    const c3=cum.v3||cum.shadow,T3=Tr.v3||Tr.shadow;
+    line('c_roll',Q.trailing_months,[['thesis rule (v4)',cum.thesis,NAVY,2.2],['v3',c3,LGRY,1.4,[2,3]],['always selling',cum.always,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
+    if(Tr.always&&Tr.thesis)set('roll_src',`Last three years, ${Q.counts.settled} settled Friday trades, sells at the bid and buys at the ask. Sharpe: v4 ${Tr.thesis.sharpe}, v3 ${T3?T3.sharpe:'n/a'}, always ${Tr.always.sharpe}; max drawdown ${Tr.thesis.maxdd_pct}%, ${T3?T3.maxdd_pct:'n/a'}%, ${Tr.always.maxdd_pct}%. Source: LSEG; author calculations.`);
   }
   // ---------------- research
   if(R){
@@ -454,6 +476,16 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
       line('s_curve_real',SP.curve_real.months,[['v3: + buy in spikes',SP.curve_real.v3,NAVY,2.2],['v2: switch + sizing',SP.curve_real.v2,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
       line('s_curve_syn',SP.curve_syn.months,[['v3: + buy in spikes',SP.curve_syn.v3,NAVY,2.2],['v2: switch + sizing',SP.curve_syn.v2,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
       set('s_src','Buys are delta-hedged straddles bought at the ask; sells at the bid. The simulation charges about 1.5% of premium per trade, the median half-spread measured on real quotes. Source: LSEG; FRED; author calculations.');}
+    const LO=R.loops;
+    if(LO){$('t_loop').innerHTML='<tr><th>#</th><th>Hypothesis</th><th>Why</th><th>Result</th><th class="n">Simulated</th><th class="n">Real quotes</th></tr>'+
+      LO.log.map(l=>`<tr${l.result==='Adopted'?' class="hl"':''}><td>${l.n}</td><td>${l.idea}</td><td>${l.why}</td><td>${l.result}</td><td class="n">${l.sim}</td><td class="n">${l.real}</td></tr>`).join('');
+      set('l_ta',sg(LO.trend_split.real_above));set('l_tb',LO.trend_split.real_below);set('l_ch',sg(LO.corr_split.real_high));set('l_cl',sg(LO.corr_split.real_low));
+      const F=LO.final,rw=(n,a,h)=>`<tr${n.startsWith('v4')?' class="hl"':''}><td>${n}</td><td class="n">${f2(a.sharpe)}</td><td class="n">${f2(a.ann_ret)}%</td><td class="n">${f2(a.ann_vol)}%</td><td class="n">${f2(a.worst_mo)}%</td><td class="n">${f2(a.maxdd)}%</td><td class="n">${h||'·'}</td></tr>`;
+      $('t_v4').innerHTML='<tr><th>Rule, sample</th><th class="n">Sharpe</th><th class="n">Ann. return</th><th class="n">Ann. vol</th><th class="n">Worst month</th><th class="n">Max drawdown</th><th class="n">By period</th></tr>'+
+        rw('v3, real quotes 2015–26',F.v3)+rw('v4, real quotes 2015–26',F.v4,`${LO.halves.v4_real[0]} / ${LO.halves.v4_real[1]}`)+rw('v3, simulated 2006–26',F.v3_sim)+rw('v4, simulated 2006–26',F.v4_sim,`${LO.halves.v4_sim[0]} / ${LO.halves.v4_sim[1]}`);
+      line('l_curve_real',LO.curve_real.months,[['v4',LO.curve_real.v4,NAVY,2.2],['v3',LO.curve_real.v3,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
+      line('l_curve_syn',LO.curve_syn.months,[['v4',LO.curve_syn.v4,NAVY,2.2],['v3',LO.curve_syn.v3,GRY,1.6,[5,3]]],v=>(+v).toFixed(1)+'%');
+      set('l_src',`Block bootstrap: probability the v4 gain is not real ${LO.boot.real} (real quotes), ${LO.boot.sim} (simulated). Deflated Sharpe after about ${LO.dsr.trials} variants tried in this study: ${LO.dsr.real} (real), ${LO.dsr.sim} (simulated). Real-quote halves are 2015–20 / 2021–26; simulated periods are 2006–14 / 2015–26. Source: LSEG; FRED; author calculations.`);}
     const DR=R.drivers;
     if(DR){$('t_alpha').innerHTML='<tr><th>Trade</th><th class="n">Alpha, bp</th><th class="n">t</th><th class="n">Up slope</th><th class="n">Extra down slope</th></tr>'+
       DR.alpha.map(a=>`<tr><td>${a.trade}</td><td class="n ${a.alpha<0?'neg':''}">${sg(a.alpha.toFixed(1))}</td><td class="n">${a.t.toFixed(2)}</td><td class="n">${a.up}</td><td class="n">${a.down}</td></tr>`).join('');

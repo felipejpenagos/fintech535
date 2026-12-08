@@ -53,7 +53,7 @@ def leg_path(g, p, fill="mid", beta=None):
     v0 = iv(m, S[entry], K, T0, r[entry], cp)
     if not np.isfinite(v0):
         return None
-    cash = px0 * 100; hedge = 0.0; vol = v0; prev = entry; hedge_cost = 0.0; div = 0.0
+    cash = px0 * 100; hedge = 0.0; vol = v0; prev = entry; hedge_cost = 0.0; div = 0.0; marks = {}
     for t in days:
         St = S[t]
         if t != entry:
@@ -74,13 +74,17 @@ def leg_path(g, p, fill="mid", beta=None):
         hedge_cost += abs(target - hedge) * HEDGE_COST
         cash -= (target - hedge) * St
         hedge = target; prev = t
+        at_ = g["ASK"].get(t, np.nan); bt_ = g["BID"].get(t, np.nan)
+        buyback = at_ if np.isfinite(at_) and at_ > 0 else (mt if np.isfinite(mt) else bs(St, K, T, r[t], vol, cp)[0])
+        sellback = bt_ if np.isfinite(bt_) and bt_ > 0 else (mt if np.isfinite(mt) else bs(St, K, T, r[t], vol, cp)[0])
+        marks[t] = (cash + hedge * St - buyback * 100 - hedge_cost + div, cash + hedge * St - sellback * 100 - hedge_cost + div)
     Sx = S[ex]
     payoff = (max(Sx - K, 0) if cp == "C" else max(K - Sx, 0)) * 100
     pnl_hedged = cash + hedge * Sx - payoff - hedge_cost + div
     pnl_naked = px0 * 100 - payoff
     rv = np.log(S.loc[entry:ex]).diff().dropna()
     return dict(entry=entry, expiry=ex, K=K, cp=cp, S0=S[entry], iv0=v0, prem=px0 * 100, spread=(a - b) * 100,
-                pnl=pnl_hedged, naked=pnl_naked, rv=float(np.sqrt(252 * (rv ** 2).mean())), mny=K / S[entry])
+                pnl=pnl_hedged, naked=pnl_naked, rv=float(np.sqrt(252 * (rv ** 2).mean())), mny=K / S[entry], marks=marks)
 
 def vol_beta(p, win=504):
     """d(ATM vol)/d(log return), rolling two years, known the day before (no look-ahead)."""
