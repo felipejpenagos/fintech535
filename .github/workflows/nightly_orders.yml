@@ -15,7 +15,7 @@ on:
 
 concurrency:
   group: nightly-orders
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -46,8 +46,15 @@ jobs:
           WHEEL_FILTER: all          # all | puts | off
         run: python wheel_algo.py
 
-      - name: Commit and push orders
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "Nightly wheel: update open orders"
-          file_pattern: mkt/open_orders.json open_orders.json hw5-final-cycle/status.json
+      - name: Commit (pull and retry so two jobs saving at once can't collide)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mkt/open_orders.json open_orders.json hw5-final-cycle/status.json
+          git diff --cached --quiet && { echo "nothing changed"; exit 0; }
+          git commit -q -m "Nightly wheel: update open orders"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            echo "push attempt $i failed, retrying"; sleep $((i*10))
+          done
+          exit 1
