@@ -51,4 +51,7 @@ s2 = LQ.replay_leg(q2, spot, d[0], d[-1], 500.0, "C")
 ok(abs(s2.iloc[-1] - s.iloc[-1]) < 1e-9, "expiry settles at intrinsic, not at the expiry-day quote")
 ok(LQ.replay_leg(pd.DataFrame({"BID": [0.0], "ASK": [0.1]}, index=d[:1]), spot, d[0], d[-1], 500.0, "C") is None, "no bid at entry -> no trade")
 
+q3 = pd.DataFrame({"BID": 9.8, "ASK": 10.2}, index=d)
+sb, sa = LQ.replay_leg(q3, spot, d[0], d[-1], 500.0, "C"), LQ.replay_leg(q3, spot, d[0], d[-1], 500.0, "C", "ask")
+ok(abs((sa.iloc[-1] - sb.iloc[-1]) - 40.0) < 1e-6, "buying at the ask costs the full spread vs selling at the bid ($0.40 x 100)")
 print("all live-quote checks passed" if not FAILS else f"{len(FAILS)} FAILED"); sys.exit(1 if FAILS else 0)
