@@ -18,3 +18,4 @@ jobs:
           for b in $(git ls-remote --heads origin 'rd-*' | awk '{print $2}' | sed 's#refs/heads/##'); do
             git push origin --delete "$b" && echo "deleted $b"
           done
+# run 2026-12-08T08:36:23Z
