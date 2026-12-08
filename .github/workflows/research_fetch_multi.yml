@@ -1,0 +1,41 @@
+name: Research - LSEG multi-asset pull (encrypted)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/research_fetch_multi.yml", "research/lseg/fetch_multi.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q lseg-data pandas
+      - name: Pull (prints counts only)
+        env:
+          LSEG_APP_KEY: ${{ secrets.LSEG_APP_KEY }}
+          LSEG_USERNAME: ${{ secrets.LSEG_USERNAME }}
+          LSEG_PASSWORD: ${{ secrets.LSEG_PASSWORD }}
+        run: python research/lseg/fetch_multi.py
+      - name: Encrypt (raw LSEG data must not be public; only the holder of the private key can read it)
+        run: |
+          tar czf data.tgz research/data
+          openssl rand -hex 32 > k
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in data.tgz -out data.enc -pass file:k
+          openssl pkeyutl -encrypt -pubin -inkey research/lseg/pub.pem -in k -out k.enc
+          rm -rf k data.tgz research/data
+      - name: Hand the encrypted bundle over on a temporary branch (deleted right after download)
+        run: |
+          mkdir -p /tmp/out && mv data.enc /tmp/out/multi.enc && mv k.enc /tmp/out/multi.k.enc
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan rd-multi && git rm -rq --cached . && git clean -fdxq
+          cp /tmp/out/* . && git add multi.enc multi.k.enc && git commit -qm "encrypted research bundle (temporary)"
+          git push -qf origin rd-multi
