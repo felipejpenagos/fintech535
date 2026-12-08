@@ -72,7 +72,8 @@ FOMC = """2016-01-27 2016-03-16 2016-04-27 2016-06-15 2016-07-27 2016-09-21 2016
 UA = {"User-Agent": "Mozilla/5.0 (fintech535 thesis tracker; github.com/felipejpenagos/fintech535)"}
 BACKUP = {   # public mirrors for the two series the thesis cannot run without; tried in order
     "VIXCLS": ["https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"],
-    "SP500": ["https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv",
+    "SP500": ["https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=2y&interval=1d",
+              "https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv",
               "https://stooq.com/q/d/l/?s=^spx&i=d"],
 }
 
@@ -81,6 +82,14 @@ def backup(sid):
     """First mirror that answers with a date and a close column, as a clean Series named sid."""
     for url in BACKUP[sid]:
         try:
+            if "yahoo" in url:                              # JSON chart API: unix timestamps and closes
+                r = json.loads(get(url, tries=2, timeout=30))["chart"]["result"][0]
+                idx = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()
+                out = pd.Series(r["indicators"]["quote"][0]["close"], index=idx, name=sid, dtype=float).dropna()
+                out = out[~out.index.duplicated(keep="last")].sort_index()
+                if len(out):
+                    return out, url.split("/")[2]
+                continue
             b = pd.read_csv(io.StringIO(get(url, tries=2, timeout=30)))
             cols = {c.strip().lower(): c for c in b.columns}
             dc, vc = cols.get("date"), cols.get("close") or cols.get(sid.lower())
