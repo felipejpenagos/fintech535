@@ -9,11 +9,11 @@ FAILS = []
 def ok(c, m):
     print(("  pass  " if c else "  FAIL  ") + m); c or FAILS.append(m)
 
-days = pd.bdate_range("2024-01-02", "2026-12-07").drop(pd.Timestamp("2025-11-11"))   # pretend a Tuesday holiday
+days = pd.bdate_range("2024-01-02", "2026-12-07").drop(pd.Timestamp("2025-04-18"))   # Good Friday 2025
 c = LQ.candidates(days, pd.Timestamp("2024-01-01"), pd.Timestamp("2026-12-07"))
-ok(all(e.weekday() == 1 or (e - pd.Timedelta(days=1)).weekday() == 1 for e, _ in c), "entries on Tuesdays, next trading day on holidays")
-ok(any(e == pd.Timestamp("2025-11-12") for e, _ in c), "holiday Tuesday rolls to Wednesday")
-ok(all((x - e).days == LQ.DAYS for e, x in c), "expiry 28 calendar days after entry")
+ok(all(e.weekday() in (3, 4) for e, _ in c), "entries on Fridays (Thursday on holidays)")
+ok(any(e == pd.Timestamp("2025-04-17") for e, _ in c), "Good Friday rolls back to Thursday")
+ok(all(x.weekday() == 4 and 28 <= (x - e).days <= 29 for e, x in c), "expiry on the Friday 28 days later")
 
 atm = pd.Series(np.r_[np.full(300, 15.0), np.full(50, 30.0)], index=pd.bdate_range("2025-01-01", periods=350))
 z = LQ.sizing(atm)

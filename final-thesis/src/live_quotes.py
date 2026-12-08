@@ -4,8 +4,8 @@ live_quotes.py -- the thesis on real SPY option quotes (LSEG), refreshed nightly
     python3 final-thesis/src/live_quotes.py        # needs LSEG_APP_KEY / LSEG_USERNAME / LSEG_PASSWORD
 
 What it does
-    Every Tuesday close (next trading day on holidays) a one-month at-the-money SPY straddle is a candidate:
-    strike = SPY close rounded to $1, expiry 28 calendar days later. Each candidate is replayed on LSEG's daily
+    Every Friday close (Thursday if Friday is a holiday) a one-month at-the-money SPY straddle is a candidate:
+    strike = SPY close rounded to $1, expiry on the Friday 28 days later. Each candidate is replayed on LSEG's daily
     bid/ask: sold at the BID, delta-hedged at each close with SPY using Black-Scholes delta at the leg's own
     implied vol, marked at mid, settled at intrinsic.
 
@@ -125,13 +125,14 @@ def replay_leg(quotes, spot, entry, expiry, K, cp):
 # ---------------------------------------------------------------- schedule and rules
 
 def candidates(trading_days, start, today):
-    """Weekly Tuesday entries (next trading day on holidays), expiry 28 calendar days later."""
+    """Weekly Friday entries (Thursday when Friday is a holiday), expiry on the Friday 28 days later --
+    the schedule used in the research, where LSEG keeps expired-contract history."""
     out = []
-    for tue in pd.date_range(start, today, freq="W-TUE"):
-        e = trading_days[trading_days >= tue]
-        if len(e) == 0 or (e[0] - tue).days > 3:
+    for fri in pd.date_range(start, today, freq="W-FRI"):
+        e = trading_days[trading_days <= fri]
+        if len(e) == 0 or (fri - e[-1]).days > 3:
             continue
-        out.append((e[0], e[0] + pd.Timedelta(days=DAYS)))
+        out.append((e[-1], fri + pd.Timedelta(days=DAYS)))
     return out
 
 
