@@ -2,6 +2,9 @@ name: Thesis tracker refresh
 
 on:
   workflow_dispatch:
+  workflow_run:                 # runs right after the nightly order job (see nightly_orders.yml)
+    workflows: ["Nightly order refresh"]
+    types: [completed]
   schedule:
     # FRED posts the prior day's VIX, S&P 500, yields and spreads overnight and in the morning.
     # Three runs a day, off the top of the hour: GitHub delays or drops busy :00 schedules,

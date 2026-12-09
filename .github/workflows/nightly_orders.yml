@@ -12,6 +12,10 @@ on:
       - "wheel_algo.py"
       - "hw5-final-cycle/src/**"
       - ".github/workflows/nightly_orders.yml"
+      # nightly heartbeat pushed by a scheduled task at ~9pm ET: GitHub's own cron can start hours late,
+      # a push starts within seconds. Chain: heartbeat -> orders (LSEG) -> tracker (FRED) -> quotes (LSEG),
+      # strictly one after another, so two LSEG logins never overlap.
+      - "final-thesis/heartbeat.txt"
 
 concurrency:
   group: nightly-orders
