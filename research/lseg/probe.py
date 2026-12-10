@@ -21,9 +21,12 @@ for und, root in [("SPY", "SPY"), ("IWM", "IWM")]:
     print(und, "closes dates:", [str(i)[:10] for i in px.index][-4:] if not isinstance(px, str) else px)
     S9 = float(pd.to_numeric(px["TRDPRC_1"]).iloc[-1]) if not isinstance(px, str) else None   # last close = 9 Dec
     print(und, "has a 9 Dec close:", S9 is not None)
-    for ex in (dt.date(2027, 1, 8), dt.date(2027, 1, 15), dt.date(2027, 1, 7)):
+    for ex in (dt.date(2027, 1, 8),):
         for K in sorted({round(S9) + d for d in (-2, -1, 0, 1, 2)}):
-            r = build_ric(root, ex, float(K), "C", as_of=today)
+          for cp in ("C", "P"):
+            r = build_ric(root, ex, float(K), cp, as_of=today)
             df = get(r, dt.date(2026, 12, 8), today, ["BID", "ASK"])
-            print(f"  {r:20s}", df if isinstance(df, str) else f"{len(df)} rows, dates {[str(i)[:10] for i in df.index]}")
+            if isinstance(df, str): print(f"  {r:20s}", df); continue
+            d = df.apply(pd.to_numeric, errors="coerce")
+            print(f"  {r:20s}", {str(i)[:10]: ("bid ok" if d.loc[i, "BID"] > 0 else "bid missing") + "/" + ("ask ok" if d.loc[i, "ASK"] > 0 else "ask missing") for i in d.index})
 s.close()
