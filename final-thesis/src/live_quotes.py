@@ -276,24 +276,31 @@ def run_sleeve(name, shared, today, start, prev_out):
         entry, expiry = c
         S0 = und[entry]
         k0 = float(round(S0))
+        why = []
         strikes = sorted({k0 + d for d in range(-5, 6)}, key=lambda k: (abs(k - S0), k))
         for ex in (expiry, expiry - pd.Timedelta(days=1)):                        # holiday Friday -> Thursday
             for K in strikes:
                 qc = bars(build_ric(root, ex.date(), K, "C", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
                 if qc is None:
+                    why.append(f"{ex.date()} {K:g}C none")
                     if K == strikes[0]:
                         break                                                   # expiry not listed: try the other expiry
                     continue
                 if entry not in qc.index:
+                    why.append(f"{K:g}C no entry-day row (rows {[str(i.date()) for i in qc.index][:3]})")
                     continue                                                    # strike listed later: try the next nearest
                 qp = bars(build_ric(root, ex.date(), K, "P", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
                 if qp is None or entry not in qp.index:
+                    why.append(f"{K:g}P missing")
                     continue
                 lc, lp = replay_leg(qc, und, entry, ex, K, "C", q=qy), replay_leg(qp, und, entry, ex, K, "P", q=qy)
                 ac, ap = replay_leg(qc, und, entry, ex, K, "C", "ask", qy), replay_leg(qp, und, entry, ex, K, "P", "ask", qy)
                 if lc is not None and lp is not None:
                     long_ = -(ac.add(ap)) if ac is not None and ap is not None else None
                     return entry, ex, K, lc.add(lp), long_
+                why.append(f"{K:g} replay failed (call {lc is not None}, put {lp is not None})")
+        if entry >= pd.Timestamp(QUOTE_INCEPTION):
+            print(f"  {name} live entry {entry.date()} not replayed: {'; '.join(why[:6])}")
         return None
 
     with ThreadPoolExecutor(max_workers=4) as pool:
