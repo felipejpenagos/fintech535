@@ -50,6 +50,7 @@ SIZE_LO, SIZE_HI = 0.25, 2.0
 # falsification thresholds, each calibrated to trip in ~5% of history (research/, 2006-2026 synthetic and 2015-2026 real quotes)
 PREMIUM_GONE = -0.0020            # 3-year average P&L per always-selling trade, fraction of notional
 LOSING_STREAK = -0.0200           # 3-month live P&L of the thesis rule, fraction of notional (~1 straddle open)
+SIZE_CAP = 2.0                    # combined size multiplier cap (was 4): same Sharpe, smaller margin peaks (research Finding 15)
 N_ = NormalDist().cdf
 
 
@@ -329,7 +330,7 @@ def run_sleeve(name, shared, today, start, prev_out):
         lfinal = float(lpath.iloc[-1]) / (S0 * 100) if lpath is not None else np.nan
         rows.append(dict(entry=entry, expiry=expiry, K=K, S0=S0, switch=sw, size=round(z, 3), cor_pct=cp_, done=done,
                          fri=entry in fri_set, live=entry in live_set, spike=sp, trend=tu, always=final, long=lfinal,
-                         thesis=lfinal if sp else (final * z * zc if (sw and tu) else 0.0),
+                         thesis=lfinal if sp else (final * min(z * zc, SIZE_CAP) if (sw and tu) else 0.0),
                          v3=lfinal if sp else (final * z if sw else 0.0)))
         paths[entry] = (path / (S0 * 100), z, sw, cp_, (lpath / (S0 * 100)) if lpath is not None else None, sp, tu, zc)
     if not rows:
@@ -351,7 +352,7 @@ def run_sleeve(name, shared, today, start, prev_out):
             else:
                 side, use = "SELL", pth
                 take = rule == "always" or (sw and (rule == "v3" or tu))
-                zz = 1.0 if rule == "always" else (z if rule == "v3" else z * zc)
+                zz = 1.0 if rule == "always" else (z if rule == "v3" else min(z * zc, SIZE_CAP))
                 take = take and zz > 0
             taken.append(dict(entry=str(entry.date()), strike=float(df.loc[entry, "K"]), expiry=str(df.loc[entry, "expiry"].date()),
                               switch="ON" if sw else "OFF", trend="UP" if tu else "DOWN", spike=bool(sp), side=side if take else "-",

@@ -267,7 +267,40 @@ flowchart LR
 <table id="t_port"></table>
 <div class="fig-title"><b>Figure 13</b> · SPY + QQQ + IWM against SPY alone, real quotes (cumulative % of notional)</div>
 <div class="chart sm"><canvas id="mu_curve"></canvas></div>
-<p class="source">Source: LSEG; FRED; author calculations. Sells at the bid, buys at the ask. Capacity: at 10% annual volatility on capital the three-sleeve book needs about 6–7x notional per dollar, more than Reg-T margin on short straddles allows (about 20% of notional); a realistic 2–3x notional earns roughly 3–5% a year on top of T-bill interest on the collateral.</p>
+<p class="source">Source: LSEG; FRED; author calculations. Sells at the bid, buys at the ask. How large the book can be is in Finding 15.</p>
+
+<h3>Finding 14 · Independent replication on QuantConnect</h3>
+<p>To rule out a bug in my own engine, the SPY rule was rewritten for QuantConnect's LEAN engine and run on its own option data and fill model. The rule: weekly Friday entries 2015–2026, sell above the S&amp;P's 200-day average, buy after a VIX spike, size by the VIX ratio, delta-hedge daily, hold to expiry. The implied-correlation switch is left out because QuantConnect has no COR1M data. QuantConnect also charged its commissions and simulated early assignment, which my engine does not.</p>
+<div class="fig-title"><b>Table 19</b> · Same rule, two engines (SPY, 2015 – Sep 2026)</div>
+<table><tr><th>Engine, data</th><th class="n">Sharpe</th><th class="n">Sells / buys</th><th class="n">Commissions</th><th class="n">Early assignments</th></tr>
+<tr><td>My engine, LSEG quotes (to Nov 2026)</td><td class="n">0.85</td><td class="n">465 / 46</td><td class="n">none</td><td class="n">none</td></tr>
+<tr class="hl"><td>QuantConnect LEAN, its own quotes</td><td class="n">0.88</td><td class="n">445 / 44</td><td class="n">$21.5k</td><td class="n">76</td></tr></table>
+<ul>
+<li><b>Same answer from different code, data and fills</b>, even with frictions my engine ignores. Year-by-year P&amp;L correlates at 0.71; the gaps are fill timing (20 minutes before the close against closing quotes) and sizing details.</li>
+<li><b>QuantConnect's win rate (41%) and expectancy are not straddle results:</b> it counts every hedge adjustment and every option leg as a separate trade. Its PSR (31%) compares against SPY's own Sharpe, not zero.</li>
+<li><b>Early assignment is a real cost:</b> in selloffs, short puts were assigned at 10:30 am and left shares unhedged until the end-of-day hedge.</li>
+</ul>
+<p class="source">Source: QuantConnect backtest (code in <a href="https://github.com/felipejpenagos/fintech535/tree/main/final-thesis/quantconnect">final-thesis/quantconnect</a>); LSEG; author calculations.</p>
+
+<h3>Finding 15 · How big can the book be? Margin, not the rule, sets the return</h3>
+<p>The rule's quality is its Sharpe (about 1). Return equals that edge times how much is put on, and the limit on how much is Reg-T margin: about 24% of notional for a short straddle, roughly double in a crash. Every sizing idea below was tested on the three-sleeve real-quote book (2015–2026) and on the SPY simulation including 2008, with weights from past data only.</p>
+<div class="fig-title"><b>Table 20</b> · Sizing and allocation ideas (Sharpe, real quotes)</div>
+<table><tr><th>Idea</th><th class="n">Sharpe</th><th class="n">2015–20 / 2021–26</th><th>Verdict</th></tr>
+<tr><td>Split across SPY / QQQ / IWM: equal, inverse vol, buckets, minimum variance, max Sharpe</td><td class="n">0.95–1.04</td><td class="n">0.65–0.78 / 1.23–1.34</td><td>No real difference</td></tr>
+<tr><td>Target the book's volatility</td><td class="n">1.05</td><td class="n">0.64 / 1.40</td><td>Rejected: worse in the 2008 simulation (0.62 → 0.51)</td></tr>
+<tr><td>Halve size in drawdowns</td><td class="n">1.01</td><td class="n">0.72 / 1.30</td><td>Optional: max drawdown −2.2% → −1.6%</td></tr>
+<tr class="hl"><td>Enter daily instead of Fridays only (simulated 2006–26)</td><td class="n">0.86 → 1.02</td><td class="n">·</td><td>Adopted (live already enters daily)</td></tr>
+<tr class="hl"><td>Cap the size multiplier at 2 (was up to 4)</td><td class="n">1.03</td><td class="n">0.78 / 1.30</td><td>Adopted: same Sharpe, smaller margin peaks</td></tr>
+<tr><td>Trim new trades when margin is full</td><td class="n">0.74–0.94</td><td class="n">·</td><td>Rejected: cuts the biggest, best trades</td></tr>
+<tr><td>Strangles / short puts only (less margin)</td><td class="n">0.36–0.92</td><td class="n">·</td><td>Rejected: no more return per margin dollar</td></tr>
+<tr><td>Sell the 95% put and the ATM call</td><td class="n">1.23</td><td class="n">0.76 / 1.73</td><td>Watch: best of five tried, works only since 2021</td></tr></table>
+<div class="fig-title"><b>Table 21</b> · What it earns, sized so peak margin is 50% of capital (a crash doubling margin still fits)</div>
+<table><tr><th>Book size</th><th class="n">CAGR incl. T-bills</th><th class="n">Above T-bills</th><th class="n">Max drawdown 2015–26</th><th class="n">2008-type crash (est.)</th><th>Needs</th></tr>
+<tr class="hl"><td>1x (about 1.1x capital in notional)</td><td class="n">~4% (5.8% in 2021–26)</td><td class="n">~1.7%</td><td class="n">−2.5%</td><td class="n">~−6%</td><td>Reg-T account</td></tr>
+<tr><td>3x</td><td class="n">~7%</td><td class="n">~5%</td><td class="n">~−7%</td><td class="n">~−18%</td><td>Portfolio margin or futures options</td></tr>
+<tr><td>5x</td><td class="n">~11%</td><td class="n">~8.5%</td><td class="n">~−11%</td><td class="n">~−30%</td><td>Institutional margin; blow-up risk</td></tr></table>
+<p><b>Reading it.</b> The strategy is market-neutral (beta 0.01 on QuantConnect), so it does not collect the equity return that most option-selling products quietly carry. At a safe size it is "T-bills plus about 2%" with drawdowns near 2%; for comparison, SPY returned about 12% a year over the same period with a Sharpe of 0.73 and a −34% drawdown. A desk would run it at 2–3x. Beyond that, one 2008-type crash (about three times worse per dollar than anything in 2015–2026) would erase years of gains, and margin calls arrive exactly when positions are losing.</p>
+<p class="source">Source: LSEG; FRED; author calculations. Reg-T: 20% of the underlying plus premium for a short ATM straddle; long straddles pay the premium. 3x and 5x rows scale the 1x results; the crash column scales the SPY simulation's 2008 drawdown. T-bill: FRED DGS3MO.</p>
 
 <h3>Finding 11 · What actually drives the P&amp;L</h3>
 <p>Regressing each trade's P&amp;L on the S&amp;P's return over the same weeks, with separate slopes for up and down markets, splits it into a premium and a market exposure that needs no hedging model:</p>

@@ -14,3 +14,7 @@ machine (`RESEARCH_DATA=...`). Raw LSEG data is never committed or published; th
 | `signals.py` | signals known the day before entry: macro correlation switch, HAR-RV forecast, term structure, VVIX, implied correlation, VIX spike |
 | `protocol.py` | design on 2006-2014 (simulated), test once on 2015-2026 real quotes; walk-forward ML challengers |
 | `build_results.py` | everything on the page's Research tab |
+| `sizing.py` | splitting across SPY/QQQ/IWM and book-level sizing (vol target, drawdown halving), walk-forward |
+| `daily_vs_weekly.py` | same notional entered daily vs Fridays only (simulation 2006-2026) |
+| `leverage.py`, `sizecap.py` | Reg-T margin model: how large the book can be, margin-aware trimming, size caps |
+| `structs_margin.py` | which short structure earns most per dollar of margin (straddle, strangles, puts) |
