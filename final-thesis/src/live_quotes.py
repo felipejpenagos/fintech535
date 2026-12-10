@@ -276,11 +276,11 @@ def run_sleeve(name, shared, today, start, prev_out):
         entry, expiry = c
         S0 = und[entry]
         k0 = float(round(S0))
-        why = []
+        why = []   # LSEG returns nothing for very short windows (e.g. one day): request a wider window, then use entry..expiry
         strikes = sorted({k0 + d for d in range(-5, 6)}, key=lambda k: (abs(k - S0), k))
         for ex in (expiry, expiry - pd.Timedelta(days=1)):                        # holiday Friday -> Thursday
             for K in strikes:
-                qc = bars(build_ric(root, ex.date(), K, "C", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
+                qc = bars(build_ric(root, ex.date(), K, "C", as_of=today.date()), entry - pd.Timedelta(days=7), min(ex, today) + pd.Timedelta(days=1), ["BID", "ASK"])
                 if qc is None:
                     why.append(f"{ex.date()} {K:g}C none")
                     if K == strikes[0]:
@@ -289,7 +289,7 @@ def run_sleeve(name, shared, today, start, prev_out):
                 if entry not in qc.index:
                     why.append(f"{K:g}C no entry-day row (rows {[str(i.date()) for i in qc.index][:3]})")
                     continue                                                    # strike listed later: try the next nearest
-                qp = bars(build_ric(root, ex.date(), K, "P", as_of=today.date()), entry, min(ex, today), ["BID", "ASK"])
+                qp = bars(build_ric(root, ex.date(), K, "P", as_of=today.date()), entry - pd.Timedelta(days=7), min(ex, today) + pd.Timedelta(days=1), ["BID", "ASK"])
                 if qp is None or entry not in qp.index:
                     why.append(f"{K:g}P missing")
                     continue
