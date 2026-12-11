@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sell the Premium, Skip the Herd · FINTECH 535 thesis</title>
+<meta name="color-scheme" content="light">
+<title>Regime-Filtered Variance Risk Premium · FINTECH 535 final project</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <style>
 :root{--bg:#fff;--ink:#262626;--muted:#595959;--faint:#7f7f7f;--rule:#d9d9d9;--fill:#f2f2f2;--navy:#1f3864;--blue:#2f5597;--blue-lt:#deebf7;
   --good:#1a7f37;--warn:#9a6700;--bad:#c00000;--goodbg:#e6f4ea;--warnbg:#fff4ce;--badbg:#fde7e7}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--ink:#e6edf3;--muted:#9198a1;--faint:#7d8590;--rule:#30363d;--fill:#161b22;--navy:#16274a;--blue:#6e9eea;--blue-lt:#16274a;
-  --good:#3fb950;--warn:#d29922;--bad:#f85149;--goodbg:#12261e;--warnbg:#272115;--badbg:#25171c}}
+
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3","Segoe UI",-apple-system,Calibri,Arial,sans-serif;font-variant-numeric:tabular-nums}
 a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
@@ -27,7 +27,7 @@ nav a{padding:10px 12px;color:var(--muted);border-bottom:2px solid transparent;w
 nav a b{color:var(--blue);margin-right:5px}
 nav a.on{color:var(--ink);border-bottom-color:var(--blue);font-weight:600}nav a:hover{text-decoration:none}
 .page{display:none;padding-bottom:60px}.page.on{display:block}
-h2{font-size:22px;margin:26px 0 8px;color:var(--navy)}@media(prefers-color-scheme:dark){h2{color:var(--blue)}}
+h2{font-size:22px;margin:26px 0 8px;color:var(--navy)}
 h2 .n{color:var(--blue);margin-right:8px}
 h3{font-size:17px;margin:20px 0 6px}
 .thesis{font-size:19px;line-height:1.45;border-left:4px solid var(--blue);padding:10px 16px;background:var(--blue-lt);margin:18px 0}
@@ -35,7 +35,7 @@ h3{font-size:17px;margin:20px 0 6px}
 .box{border:1px solid var(--rule);border-radius:4px;padding:12px 16px;background:var(--bg)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin:12px 0}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:12px 0}
-.box h4{margin:0 0 6px;font-size:15px;color:var(--navy)}@media(prefers-color-scheme:dark){.box h4{color:var(--blue)}}
+.box h4{margin:0 0 6px;font-size:15px;color:var(--navy)}
 .box ul{margin:0;padding-left:18px}
 pre,code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 pre{background:var(--fill);border:1px solid var(--rule);padding:12px;overflow-x:auto}
@@ -53,13 +53,14 @@ tr.hl td{background:var(--blue-lt);font-weight:600}
 .hyp{border:1px solid var(--rule);padding:12px 16px;margin:14px 0}
 .hyp h3{margin:2px 0 8px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}dl.grid dt{font-weight:600;color:var(--navy)}dl.grid dd{margin:0}
-@media(prefers-color-scheme:dark){dl.grid dt{color:var(--blue)}}
+
 .badge{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
 .b-good{background:var(--goodbg);color:var(--good)}.b-warn{background:var(--warnbg);color:var(--warn)}.b-bad{background:var(--badbg);color:var(--bad)}
 .ok{color:var(--good);font-weight:600}.no{color:var(--bad);font-weight:600}.neg{color:var(--bad)}
 .note{font-size:14px;color:var(--muted)}
 .rules{margin:6px 0 4px;padding-left:22px}.rules li{margin:4px 0}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0}.kpis div{border:1px solid var(--rule);border-radius:4px;padding:10px 12px}.kpis b{display:block;font-size:24px;color:var(--navy)}@media(prefers-color-scheme:dark){.kpis b{color:var(--blue)}}.kpis span{font-size:13px;color:var(--muted);line-height:1.3;display:block;margin-top:2px}@media(max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0}.kpis div{border:1px solid var(--rule);border-radius:4px;padding:10px 12px}.kpis b{display:block;font-size:24px;color:var(--navy)}.kpis span{font-size:13px;color:var(--muted);line-height:1.3;display:block;margin-top:2px}@media(max-width:700px){.kpis{grid-template-columns:repeat(2,1fr)}}
+details.more{margin:8px 0 4px;border:1px solid var(--rule);border-radius:4px;padding:6px 12px;background:var(--fill)}details.more summary{cursor:pointer;font-weight:600;color:var(--blue)}details.more dl.grid{grid-template-columns:170px 1fr;margin-top:8px}
 </style>
 </head>
 <body>
@@ -67,9 +68,9 @@ dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}d
 <div class="wrap">
 <div class="titleblock">
   <p class="eyebrow">Volatility · SPY, QQQ, IWM options · delta-neutral</p>
-  <h1>Sell the Premium, Skip the Herd</h1>
-  <p class="sub">Selling index option premium, delta-hedged, and standing aside when markets start moving together. Tested on eleven years of real option quotes and updated every night.</p>
-  <p class="meta">Investment thesis · Felipe Jaramillo · Published 3 Dec 2026 · Revised 11 Dec 2026 · Live record from the 8 Dec 2026 close</p>
+  <h1>Regime-Filtered Variance Risk Premium</h1>
+  <p class="sub">Delta-hedged straddles on SPY, QQQ and IWM, with trend, cross-asset correlation and volatility-spike filters. Tested on eleven years of real option quotes, replicated on QuantConnect, and tracked live every night.</p>
+  <p class="meta">FINTECH 535 final project · Felipe Jaramillo · Published 3 Dec 2026 · Revised 11 Dec 2026 · Live record from the 8 Dec 2026 close</p>
 </div>
 <nav id="nav"></nav>
 
@@ -78,12 +79,22 @@ dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}d
 <div class="thesis">Index options are priced for more volatility than the S&amp;P 500 usually delivers. I sell that premium with delta-hedged straddles, and I stay out when the market is in a downtrend or when rates, credit, the dollar and oil start moving together, because those are the times the premium gets paid back.</div>
 
 <div class="label">The strategy</div>
+<p>Every evening, for each of SPY, QQQ and IWM, the model looks at one <b>straddle</b>: a call and a put with the same strike and expiry. The strike is the listed one closest to the ETF's closing price (at the money); the expiry is the Friday 25 to 31 days away, so about one month. It trades only if both options have a bid and an ask that day.</p>
 <ol class="rules">
-<li>Every trading day, take a one-month at-the-money straddle on SPY, QQQ and IWM (expiry about four weeks out).</li>
-<li>If the VIX closed at a new one-month high the day before, <b>buy</b> it.</li>
-<li>Otherwise <b>sell</b> it, but only if the ETF is above its 200-day average and cross-asset correlation is below the 80th percentile of its past year.</li>
-<li>Sell smaller when implied vol is high and larger when implied correlation is expensive (0.25x to 2x). Delta-hedge every close and hold to expiry.</li>
+<li><b>Volatility spike: buy.</b> If the VIX closed the previous day at its highest level of the last 21 trading days (a rolling one-month high, not a moving average), buy the straddle at the ask. A hedged long straddle gains when the ETF moves more than the options priced, in either direction, so this is a bet that volatility keeps rising, not a bet on direction.</li>
+<li><b>Calm market in an uptrend: sell.</b> Otherwise, sell the straddle at the bid if two things were true the previous day: the ETF closed above its 200-day simple moving average, and the cross-asset correlation index was at or below the 80th percentile of its past year. If either fails, there is no new trade that day.</li>
+<li><b>Size.</b> A sale is between 0.25x and 2x a base amount: smaller when at-the-money implied vol is high compared with its past year, larger when CBOE implied correlation is high compared with its past year. Buys are always 1x.</li>
+<li><b>Hedge and hold.</b> At every close, ETF shares are bought or sold so the position has no net exposure to the ETF's direction (delta-hedged). The straddle is held to expiry and settles at its intrinsic value.</li>
 </ol>
+<details class="more"><summary>Definitions, and why each rule is there</summary>
+<dl class="grid">
+<dt>Correlation index</dt><dd>Daily changes in six FRED series: the 2-year and 10-year Treasury yields, investment-grade and high-yield credit spreads, the broad dollar index and WTI oil. For each of the 15 pairs, take the correlation over the last 20 trading days; the index is the average of their absolute values. It is high when one macro force is moving everything at once. The switch compares it with its own last 252 trading days.</dd>
+<dt>Why the 200-day average</dt><dd>Above its 200-day average a market tends to be calmer and large drops are rarer; below it, selloffs cluster and volatility rises (Moskowitz, Ooi and Pedersen, 2012). It is a filter on risk, not a forecast of direction. On real quotes, straddles sold above the average earned +15.4 bp of notional on average and those sold below it lost 34.3 bp.</dd>
+<dt>Why the correlation switch</dt><dd>An index is a basket. When its stocks move independently, their moves cancel and the index stays calm; when one shock hits everything, they move together and index volatility jumps. Selling index options is partly a bet that this does not happen, so the model stops selling when macro markets start moving together.</dd>
+<dt>Why buy after a spike</dt><dd>Right after a jump in the VIX, volatility tends to keep rising for a while before option prices catch up (Cheng, 2019). A seller who keeps selling then is paying the buyers.</dd>
+<dt>Size formula</dt><dd>size = min(2, A × B). A = (median at-the-money implied vol over the past year ÷ yesterday's at-the-money implied vol)², kept between 0.25 and 2: when options already price high volatility, risk is high, so sell less (Moreira and Muir, 2017). B = 2 × the past-year percentile of CBOE one-month implied correlation (COR1M), between 0 and 2: when the market pays a lot for correlation risk, sell more. Example: implied vol of 20% against a typical 15% gives A = (15/20)² = 0.56; implied correlation at its 75th percentile gives B = 1.5; size = 0.84x.</dd>
+<dt>Base amount</dt><dd>One straddle per ETF per day, measured in notional (ETF price × 100 shares per contract). Results are reported as a percentage of that notional.</dd>
+</dl></details>
 
 <div class="label">Results so far</div>
 <div class="kpis">
@@ -94,7 +105,7 @@ dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}d
 </div>
 <p class="note">The return per dollar of notional is small (about 1.5% a year with one straddle open), so the result to look at is the Sharpe and the drawdown. How much it earns depends on leverage, and margin is what limits that (Research, Finding 15). The trade is close to market-neutral: beta to the S&amp;P was 0.01 on QuantConnect.</p>
 
-<div class="label">Why it should work</div>
+<div class="label">Hypothesis and logic (high level)</div>
 <p>Index options work like insurance on the stock market, and people pay up for insurance. If you sell it and hedge away the direction of the market, you keep the difference between the volatility the option priced and the volatility that actually shows up.</p>
 <p>The bad times for an insurance seller are the times everything falls together. When one macro shock hits rates, credit, the dollar and oil at once, the stocks in the index stop offsetting each other and the index moves as much as the options priced, or more. So I track how tightly those four markets move and step aside when they lock together. Crashes also tend to come in downtrends, which is why I only sell above the 200-day average.</p>
 <p>When the VIX spikes I switch sides. Right after a new one-month high in the VIX, volatility tends to keep rising before option prices catch up (Cheng, 2019), so on those days I buy the straddle instead of selling it.</p>
@@ -103,21 +114,19 @@ dl.grid{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;margin:6px 0}d
 <div class="label">How it runs</div>
 <pre class="mermaid">
 flowchart LR
-  A["FRED nightly:<br/>2y, 10y, IG, HY, dollar, oil"] --> E["20-day cross-asset<br/>correlation"]
-  E --> F{"top 20% of<br/>its past year?"}
-  F -- yes --> G[skip today]
-  F -- no --> TR{"S&P above its<br/>200-day average?"}
-  TR -- no --> G
-  TR -- yes --> H["sell 1M ATM straddle<br/>(SPY, QQQ, IWM)<br/>size 0.25x to 2x"]
-  V{"VIX at a fresh<br/>1-month high?"} -- yes --> B["buy the straddle<br/>(at the ask, 1x)"]
-  V -- no --> F
-  B --> I
-  L["LSEG: option quotes,<br/>ATM implied vol"] --> H
-  H --> I["delta-hedge daily,<br/>mark at mid, settle at expiry"]
-  I --> J["live record and<br/>wrong-if tests"]
-  G --> J
-  J -. next night .-> A
+  S["Each evening, for SPY, QQQ and IWM"] --> V{"VIX closed at its highest<br/>level in 21 trading days?"}
+  V -- yes --> B["BUY the straddle<br/>(size 1x)"]
+  V -- no --> T{"ETF above its<br/>200-day average?"}
+  T -- no --> N["no new trade"]
+  T -- yes --> C{"cross-asset correlation in the<br/>top 20% of its past year?"}
+  C -- yes --> N
+  C -- no --> X["SELL the straddle<br/>(size 0.25x to 2x)"]
+  B --> H["delta-hedge every close,<br/>hold to expiry"]
+  X --> H
+  H --> R["nightly P&amp;L record<br/>and wrong-if tests"]
+  N --> R
 </pre>
+
 
 <div class="two">
   <div class="box"><h4>Predictions</h4><ul>
@@ -129,12 +138,12 @@ flowchart LR
     <li>The average always-selling trade over the last 3 years falls below −20 bp of notional.</li>
     <li>Over the last 3 years, trades the switch kept earned no more than trades it skipped.</li>
     <li>The live record loses more than 200 bp of notional in 3 months.</li>
-  </ul><p class="note" style="margin:6px 0 0">Each threshold trips in about 5% of history, so a trip means something (section 7). Checked nightly on real quotes; status in section 2.</p></div>
+  </ul><p class="note" style="margin:6px 0 0">Each threshold trips in about 5% of history, so a trip means something (section 8). Checked nightly on real quotes; status in section 2.</p></div>
 </div>
 
 <div class="label">Time horizon</div>
 <ul>
-<li>Each trade lasts about a month. A new one starts every trading day, so about twenty are open at once, all hedged daily.</li>
+<li>Live, a new straddle per ETF starts every trading day and each lasts about a month, so about 20 per ETF are open at once, all hedged daily. The historical tests open one per week (Fridays), so about 4 are open; the simulation showed that spreading entries across days does slightly better.</li>
 <li>When the switch turns off it stays off for about <b id="t_spell">…</b> trading days on average.</li>
 <li>The edge is small next to the noise. In history the 3-year average was below zero in about <b id="t_cal3y">…</b> of windows even though the long-run average was positive, so this takes years to judge.</li>
 </ul>
@@ -198,7 +207,7 @@ flowchart LR
 <tr><td>+ buy after VIX spikes</td><td class="n">0.69</td><td>Finding 10</td></tr>
 <tr class="hl"><td>+ 200-day trend filter and implied-correlation sizing (the rule now)</td><td class="n">0.92</td><td>Finding 12</td></tr>
 <tr><td>Same rules on SPY + QQQ + IWM</td><td class="n">1.0–1.1</td><td>Findings 13, 15</td></tr>
-<tr><td>Rebuilt independently on QuantConnect (without the switch)</td><td class="n">0.88</td><td>Finding 14</td></tr></table>
+<tr><td>Rebuilt independently on QuantConnect (without the switch)</td><td class="n">0.88</td><td>Finding 14, section 4</td></tr></table>
 <p class="source">Real SPY option quotes 2015–2026, sells at the bid and buys at the ask. The steps after the switch were found after the main test, so they count as extra trials; the deflated Sharpe under Finding 12 adjusts for the 138 variants tried.</p>
 
 <h3>Finding 1 · The VIX is not the price of an at-the-money option</h3>
@@ -324,6 +333,7 @@ flowchart LR
 <li><b>QuantConnect's win rate (41%) and expectancy are not straddle results:</b> it counts every hedge adjustment and every option leg as a separate trade. Its PSR (31%) compares against SPY's own Sharpe, not zero.</li>
 <li><b>Early assignment is a real cost:</b> in selloffs, short puts were assigned at 10:30 am and left shares unhedged until the end-of-day hedge.</li>
 </ul>
+<p>All QuantConnect runs, charts and reports are in section 4.</p>
 <p class="source">Source: QuantConnect backtest (code in <a href="https://github.com/felipejpenagos/fintech535/tree/main/final-thesis/quantconnect">final-thesis/quantconnect</a>); LSEG; author calculations.</p>
 
 <h3>Finding 15 · How big can the book be? Margin sets the limit</h3>
@@ -355,9 +365,52 @@ flowchart LR
 <p style="margin:0" id="h3r">…</p></div>
 </section>
 
+<!-- ============================== 4 QUANTCONNECT ============================== -->
+<section class="page" id="pg-qc" data-n="4" data-title="QuantConnect backtest">
+<h2><span class="n">4</span>Independent backtest on QuantConnect</h2>
+<p>My own engine uses LSEG daily closing quotes and code I wrote. To check that the result does not depend on either, I rebuilt the strategy on QuantConnect's LEAN engine, which brings its own option data (AlgoSeek, minute bars), its own fills, Interactive Brokers-style commissions, its own early-assignment simulation and its own margin checks. QuantConnect has no CBOE implied-correlation data, so these runs leave out the correlation switch and correlation sizing, and size by the VIX instead of each ETF's own implied vol. Code: <a href="https://github.com/felipejpenagos/fintech535/tree/main/final-thesis/quantconnect">final-thesis/quantconnect</a>.</p>
+
+<div class="fig-title"><b>Table 19</b> · The runs</div>
+<div style="overflow-x:auto"><table>
+<tr><th>Run</th><th>Setup</th><th class="n">Sharpe</th><th class="n">CAGR</th><th class="n">Max drawdown</th><th class="n">Beta</th><th>Notes</th></tr>
+<tr><td>v1 · SPY, 2015 – Sep 2026</td><td>Weekly entries, $1M per straddle on $10M, no interest on cash. Same rule as my engine.</td><td class="n">0.88</td><td class="n">1.1%</td><td class="n">−1.7%</td><td class="n">0.01</td><td>My engine on the same rule: 0.85. 445 sells, 44 buys; $21.5k commissions; 76 early assignments.</td></tr>
+<tr><td>v2 · SPY + QQQ + IWM</td><td>Daily entries, sized near the margin limit.</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td>Stopped in June 2018 at the free plan's 10,000-order limit, and some hedges were rejected for lack of margin. Discarded.</td></tr>
+<tr class="hl"><td>v3 · SPY + QQQ + IWM, 2015–2020</td><td>Weekly entries, $25M, sized to leave margin room, commissions, T-bill interest on cash.</td><td class="n">0.93</td><td class="n">2.0%</td><td class="n">−3.6%</td><td class="n">0.02</td><td>685 sells, 69 buys, 150 weeks flat; no order rejected; margin used 22% of capital on average, 61% at peak.</td></tr>
+<tr><td>v3 · 2021–2026</td><td>Same code, second half (the free plan's order limit means one run per half).</td><td class="n" colspan="4">running</td><td></td></tr>
+</table></div>
+<p class="source">Sharpe and CAGR as QuantConnect reports them, which counts the T-bill interest. Above T-bills, v3 earned about 1.1% a year with a Sharpe of about 0.6 (author calculation from the daily equity curve).</p>
+
+<div class="two">
+  <div><div class="fig-title"><b>Figure 14</b> · v3, cumulative return on capital (%)</div><div class="chart sm"><canvas id="qc_cum"></canvas></div></div>
+  <div><div class="fig-title"><b>Figure 15</b> · v3, drawdown from peak (%)</div><div class="chart sm"><canvas id="qc_dd"></canvas></div></div>
+</div>
+<div class="fig-title"><b>Figure 16</b> · v3, margin in use (% of capital)</div>
+<div class="chart sm"><canvas id="qc_mg"></canvas></div>
+<p class="source">Source: QuantConnect backtest (weekly points from the daily results); author calculations.</p>
+
+<div class="fig-title"><b>Table 20</b> · v3 by year (% of capital)</div>
+<table id="t_qc_year"></table>
+
+<h3>What QuantConnect added</h3>
+<ul>
+<li><b>Different code, data and fills gave the same Sharpe</b> as my engine (0.88 against 0.85 on the SPY rule), with commissions and early assignment that my engine leaves out.</li>
+<li><b>Margin is tighter than my estimate.</b> In v2 QuantConnect rejected some orders, mostly stock hedges, because the hedge shares need margin too. v3 is about 40% smaller and never ran short.</li>
+<li><b>Interest on the collateral is a large share of the return.</b> About 44% of v3's profit is T-bill interest. At this size the strategy itself adds about 1.1% a year; more needs leverage (Research, Finding 15).</li>
+<li><b>Early assignment is real.</b> ETF options are American-style, and short options were assigned early in selloffs. SPX index options are European-style and cannot be assigned early, so they are the natural next instrument.</li>
+<li><b>Some of QuantConnect's statistics do not apply here.</b> Win rate and expectancy count every hedge order and option leg as a separate trade, and the probabilistic Sharpe ratio is measured against the benchmark's Sharpe, not zero.</li>
+</ul>
+
+<h3>QuantConnect's own report, v3 2015–2020</h3>
+<div class="two">
+  <a href="quantconnect/reports/v3_2015_2020.pdf"><img src="img/qc_v3-1.png" alt="QuantConnect report page 1" style="width:100%;border:1px solid var(--rule)"></a>
+  <a href="quantconnect/reports/v3_2015_2020.pdf"><img src="img/qc_v3-2.png" alt="QuantConnect report page 2" style="width:100%;border:1px solid var(--rule)"></a>
+</div>
+<p class="source">Generated by QuantConnect. Full PDF: <a href="quantconnect/reports/v3_2015_2020.pdf">v3_2015_2020.pdf</a>.</p>
+</section>
+
 <!-- ============================== 4 THEORY ============================== -->
-<section class="page" id="pg-theory" data-n="4" data-title="Theory">
-<h2><span class="n">4</span>Theory</h2>
+<section class="page" id="pg-theory" data-n="5" data-title="Theory">
+<h2><span class="n">5</span>Theory</h2>
 <h3>What is being sold</h3>
 <p>The variance risk premium: implied variance today against the variance the index realizes over the option's life (Carr and Wu, 2009).</p>
 <div class="eq">$$\text{VRP}_t \;=\; \sigma^{\text{impl}}_t \;-\; \sigma^{\text{real}}_{t\to T}, \qquad \sigma^{\text{real}}_{t\to T} \;=\; \sqrt{\tfrac{252}{n}\textstyle\sum_{s=t+1}^{T} r_s^2}$$</div>
@@ -377,8 +430,8 @@ flowchart LR
 </section>
 
 <!-- ============================== 5 OTHER WAYS ============================== -->
-<section class="page" id="pg-other" data-n="5" data-title="Other ways to implement it">
-<h2><span class="n">5</span>Other ways to implement it</h2>
+<section class="page" id="pg-other" data-n="6" data-title="Other ways to implement it">
+<h2><span class="n">6</span>Other ways to implement it</h2>
 <p>Table 6 tested the main alternatives on real quotes. The at-the-money straddle stays the main instrument because it is the most direct trade on the premium and its results are stable across 2015–2020 and 2021–2026. The alternatives:</p>
 <div class="three">
   <div class="box"><h4>A · Delta-hedged 95/105 strangle</h4><p style="margin:0">Sells the wings, where the premium is. With the switch and sizing it had the best Sharpe on real quotes (0.84), but almost all of it came after 2021 (Sharpe 2.07 in 2021–2026, 0.24 in 2015–2020), when the gap between the VIX and at-the-money vol widened. Worth adding if that regime persists.</p></div>
@@ -389,8 +442,8 @@ flowchart LR
 </section>
 
 <!-- ============================== 6 MACRO ============================== -->
-<section class="page" id="pg-macro" data-n="6" data-title="Macro and catalysts">
-<h2><span class="n">6</span>Macro and catalysts</h2>
+<section class="page" id="pg-macro" data-n="7" data-title="Macro and catalysts">
+<h2><span class="n">7</span>Macro and catalysts</h2>
 <div class="three">
   <div class="box"><h4>Rates</h4><p style="margin:0">The Fed raised rates a quarter point to 4–4¼% on 9 Dec 2026 and projects two more hikes in 2027. A hawkish surprise that drags bonds, credit and the dollar together raises cross-asset correlation, which is when the switch turns off. Fed surprises alone did not predict correlation (H3).</p></div>
   <div class="box"><h4>The tech selloff</h4><p style="margin:0">Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. The October–November selloff stayed inside equities, which is the case the switch cannot see (Finding 9). Implied correlation is the candidate fix being tracked.</p></div>
@@ -398,7 +451,7 @@ flowchart LR
 </div>
 <h3>What breaks it</h3>
 <p>A broad risk-off (spreads widening, the dollar jumping, everything falling together) turns the switch off, which is the design working. The danger is a crash that starts inside equities while macro correlation stays calm, like October 2026: the switch does not react and a short straddle loses on gamma. Position size and the losing-streak test matter more than the switch there.</p>
-<div class="fig-title"><b>Table 19</b> · Catalysts</div>
+<div class="fig-title"><b>Table 21</b> · Catalysts</div>
 <table>
 <tr><th>Date</th><th>Event</th><th>Why it matters here</th></tr>
 <tr><td>9 Dec 2026 (done)</td><td>FOMC raised rates 25 bp to 4–4¼%, unanimous; two more hikes projected for 2027</td><td>Marked on the tracker. If bonds, credit and the dollar start moving together after a hiking surprise, the switch turns off.</td></tr>
@@ -409,8 +462,8 @@ flowchart LR
 </section>
 
 <!-- ============================== 7 METHOD ============================== -->
-<section class="page" id="pg-method" data-n="7" data-title="Methodology">
-<h2><span class="n">7</span>Methodology</h2>
+<section class="page" id="pg-method" data-n="8" data-title="Methodology">
+<h2><span class="n">8</span>Methodology</h2>
 <dl class="grid">
 <dt>Data</dt><dd>LSEG: expired and live SPY option quotes (daily bid/ask), SPY, SPX and SPY 30-day ATM implied vol (SPXATMIV.U), VIX, VIX3M, VIX9D, VVIX, CBOE implied correlation (COR1M). FRED: 2y and 10y Treasury, IG and HY spreads, broad dollar, WTI, VIX, S&amp;P 500. LSEG data is pulled inside GitHub Actions; research pulls are encrypted before they leave the runner, and only derived numbers are published.</dd>
 <dt>Trade</dt><dd>Live record: every trading day at the close, one SPY call and put at the listed strike nearest the close (with quotes that day), on the Friday expiry 25–31 days out (Thursday if that Friday is a holiday); SPY's Monday–Thursday expiries are listed only two weeks ahead. Sold at the bid, or bought at the ask when the VIX closed at a fresh 21-day high the day before. Research and the rolling check: Friday entries, Friday expiry four weeks out. Hedge at each close with SPY at the Black-Scholes delta of each leg's implied vol (rate 3.75%, dividend yield 1.3%), $0.01 per share traded, dividends accrued on the hedge. Mark at mid; settle at intrinsic.</dd>
@@ -450,7 +503,7 @@ python3 final-thesis/src/live_quotes.py      # LSEG → quotes.json (needs LSEG 
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
 <script>
-const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+const dark=false;   // light theme only
 try{renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})}catch(e){}
 try{mermaid.initialize({startOnLoad:false,theme:dark?'dark':'neutral',securityLevel:'strict',flowchart:{curve:'basis'}})}catch(e){}
 const pages=[...document.querySelectorAll('.page')],nav=document.getElementById('nav');
@@ -471,6 +524,13 @@ const base=(yfmt,leg=true)=>({responsive:true,maintainAspectRatio:false,animatio
   scales:{x:{ticks:{color:TK,maxTicksLimit:10},grid:{display:false}},y:{ticks:{color:TK,callback:yfmt},grid:{color:GD}}}});
 const line=(id,labels,sets,fmt,leg=true)=>new Chart($(id),{type:'line',data:{labels,datasets:sets.map(([l,d,c,w,dash])=>({label:l,data:d,borderColor:c,borderWidth:w||1.8,borderDash:dash||[],pointRadius:labels.length<40?3:0}))},options:base(fmt,leg)});
 const get=u=>fetch(u+'?t='+Date.now()).then(r=>r.ok?r.json():null).catch(()=>null);
+
+get('qc.json').then(Qc=>{if(!Qc||!Qc.v3a)return;const V=Qc.v3a;
+  line('qc_cum',V.dates,[['v3, 2015–2020',V.cum,NAVY,2]],v=>(+v).toFixed(1)+'%',false);
+  line('qc_dd',V.dates,[['drawdown',V.dd,RED,1.6]],v=>(+v).toFixed(1)+'%',false);
+  line('qc_mg',V.dates,[['margin in use',V.margin,BLUE,1.4]],v=>Math.round(v)+'%',false);
+  $('t_qc_year').innerHTML='<tr><th>Year</th><th class="n">Total return</th><th class="n">T-bill rate</th><th class="n">Above T-bills</th></tr>'+
+    V.annual.map(a=>`<tr><td>${a.year}</td><td class="n">${a.total.toFixed(2)}%</td><td class="n">${a.tbill.toFixed(2)}%</td><td class="n ${a.above<0?'neg':''}">${a.above>0?'+':''}${a.above.toFixed(2)}%</td></tr>`).join('');});
 
 Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(([D,Q,R])=>{
   // ---------------- tracker (FRED): switch, market
