@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   schedule:
     # 03:00 UTC = 10pm EST / 11pm EDT, same clock as the course's nightly refresh.
-    - cron: "0 3 * * *"
+    - cron: "13 3 * * *"     # ~10:15pm ET; off the top of the hour (GitHub delays busy :00 schedules by hours)
+    - cron: "41 10 * * 1-5"  # ~5:40am ET backup on weekdays, well before the open and the tracker's 7:45am run
   push:
     # also run when the algorithm itself changes, so a new version is checked right away
     branches: [main]
