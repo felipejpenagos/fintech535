@@ -90,6 +90,9 @@ def backup(sid):
                 idx = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()
                 out = pd.Series(r["indicators"]["quote"][0]["close"], index=idx, name=sid, dtype=float).dropna()
                 out = out[~out.index.duplicated(keep="last")].sort_index()
+                now_et = pd.Timestamp.now(tz="America/New_York")
+                if now_et.hour * 60 + now_et.minute < 16 * 60 + 30:      # today's bar is still trading: not a close yet
+                    out = out[out.index < now_et.tz_localize(None).normalize()]
                 if len(out):
                     return out, url.split("/")[2]
                 continue
