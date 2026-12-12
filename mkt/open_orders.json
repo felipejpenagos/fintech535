@@ -1,22 +1,9 @@
 [
   {
-    "id": "googl-csp-2026-12-11",
-    "action": "SHT",
-    "contract": "put",
-    "strike": "pct:-3.0",
-    "for": "2026-12-11",
-    "order_type": "lmt",
-    "qty": 1,
-    "underlying": 208813720,
-    "expiry": "5DTE+",
-    "ref": "open",
-    "lmt_prc": "mid"
-  },
-  {
     "id": "googl-csp-2026-12-14",
     "action": "SHT",
     "contract": "put",
-    "strike": "pct:-3.6",
+    "strike": "pct:-3.5",
     "for": "2026-12-14",
     "order_type": "lmt",
     "qty": 1,
