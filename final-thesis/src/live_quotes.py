@@ -197,7 +197,12 @@ def open_session():
         app_key=os.environ["LSEG_APP_KEY"],
         grant=ld.session.platform.GrantPassword(username=os.environ["LSEG_USERNAME"], password=os.environ["LSEG_PASSWORD"]),
         signon_control=True).get_session()
-    s.open()
+    import time
+    for k in range(3):                       # the login sometimes fails right after another job used the account
+        s.open()
+        if str(s.open_state).endswith("Opened"):
+            break
+        time.sleep(60)
     ld.session.set_default(s)
     return s
 

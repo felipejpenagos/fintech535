@@ -70,8 +70,8 @@ pre.mermaid{font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;font-size:16
 <div class="titleblock">
   <p class="eyebrow">Volatility · SPY, QQQ, IWM options · delta-neutral</p>
   <h1>Regime-Filtered Variance Risk Premium</h1>
-  <p class="sub">Delta-hedged straddles on SPY, QQQ and IWM, with trend, cross-asset correlation and volatility-spike filters. Tested on eleven years of real option quotes, replicated on QuantConnect, and tracked live every night.</p>
-  <p class="meta">FINTECH 535 final project · Felipe Jaramillo · Published 3 Dec 2026 · Revised 11 Dec 2026 · Live record from the 8 Dec 2026 close</p>
+  <p class="sub">Delta-hedged straddles on SPY, QQQ and IWM, with trend, cross-asset correlation and volatility-spike filters. Backtested on real LSEG option quotes from 2015 to 2026, rebuilt on QuantConnect as a check, and tracked nightly since 8 Dec 2026.</p>
+  <p class="meta">FINTECH 535 final project · Felipe Jaramillo · Published 3 Dec 2026 · Revised 15 Dec 2026 · Live record from the 8 Dec 2026 close</p>
 </div>
 <nav id="nav"></nav>
 
@@ -139,7 +139,7 @@ flowchart LR
     <li>The average always-selling trade over the last 3 years falls below −20 bp of notional.</li>
     <li>Over the last 3 years, trades the switch kept earned no more than trades it skipped.</li>
     <li>The live record loses more than 200 bp of notional in 3 months.</li>
-  </ul><p class="note" style="margin:6px 0 0">Each threshold trips in about 5% of history, so a trip means something (section 8). Checked nightly on real quotes; status in section 2.</p></div>
+  </ul><p class="note" style="margin:6px 0 0">Each threshold trips in about 5% of history, so a trip is informative (section 8).<span id="trip_note"></span> Checked nightly on real quotes; status in section 2.</p></div>
 </div>
 
 <div class="label">Time horizon</div>
@@ -157,6 +157,7 @@ flowchart LR
 <section class="page" id="pg-live" data-n="2" data-title="Live performance">
 <h2><span class="n">2</span>Live performance</h2>
 <p>From the 8 Dec 2026 close the record runs on <b>real SPY option quotes</b> from LSEG. Every trading day one at-the-money straddle on the nearest one-month Friday expiry (the listed strike closest to the close) is a candidate. The thesis book sells it at the <b>bid</b> if the switch is on, sized by the rule, or buys it at the <b>ask</b> if the VIX closed at a fresh one-month high the day before. Positions are delta-hedged at every close with SPY, marked at mid and settled at intrinsic. The control book sells every day at 1x, so the switch and the spike rule can be judged against doing nothing. P&amp;L is in basis points of one straddle's notional; about twenty trades overlap, so the cumulative line is scaled to one straddle open at a time. Trades are never re-sized or re-dated after the fact.</p>
+<p id="live_status"></p>
 <div class="fig-title"><b>Table 1</b> · Live trades since 8 Dec 2026</div>
 <div style="overflow-x:auto"><table id="livetable"></table></div>
 <p class="source">Source: LSEG (SPY options, SPY, SPX 30-day ATM implied vol, CBOE COR1M); FRED; author calculations. Raw quotes are never published, only derived P&amp;L.</p>
@@ -174,6 +175,7 @@ flowchart LR
 
 <div class="fig-title"><b>Table 2</b> · Wrong-if tests, checked nightly on real quotes (SPY sleeve)</div>
 <table id="wtable"><tr><th>Wrong if</th><th class="n">Tonight</th><th class="n">Trips at</th><th>Status</th></tr></table>
+<p id="trip_detail" class="note"></p>
 
 <div class="fig-title"><b>Figure 2</b> · Rolling check: the last three years of Friday trades, re-scored every night on real quotes (cumulative % of notional)</div>
 <div class="chart"><canvas id="c_roll"></canvas></div>
@@ -217,7 +219,7 @@ flowchart LR
 <div class="chart sm"><canvas id="r_gap"></canvas></div>
 <p class="source">Source: LSEG (.VIX, SPXATMIV.U); author calculations.</p>
 
-<h3>Finding 2 · The premium lives in the puts</h3>
+<h3>Finding 2 · Most of the premium is in the puts</h3>
 <div class="fig-title"><b>Table 3</b> · Implied vol at entry against realized vol to expiry, SPY one-month options, 2015–2026</div>
 <table id="t_legs"></table>
 <p class="source">Source: LSEG; author calculations. Out-of-the-money puts carry most of the premium; at the money it is half a vol point; out-of-the-money calls are cheap. Spreads are a large share of premium in the wings.</p>
@@ -235,7 +237,7 @@ flowchart LR
 <div class="fig-title"><b>Table 5</b> · Rules designed on 2006–2014, tested on 2015–2026 real quotes sold at the bid</div>
 <div style="overflow-x:auto"><table id="t_proto"></table></div>
 <p class="source">Annual return, volatility and drawdown in % of one straddle's notional with about one straddle open. ML: ridge, logistic and gradient-boosted trees on all 14 signals, refit every quarter on data ending five weeks before, trade when the forecast is positive.</p>
-<p>The cross-asset correlation switch is the best filter on real quotes, and none of the machine-learning models beat it. With only about 140 independent months of data, a simple rule based on theory held up better than models fitted to that history. The term-structure filter looked best in the design years and faded in the test, That is the kind of overfitting the split between design and test years is meant to catch.</p>
+<p>The cross-asset correlation switch is the best filter on real quotes, and none of the machine-learning models beat it. With only about 140 independent months of data, a simple rule based on theory held up better than models fitted to that history. The term-structure filter looked best in the design years and faded in the test, which is the kind of overfitting the split between design and test years is meant to catch.</p>
 
 <h3>Finding 6 · The switch helps every hedged structure</h3>
 <div class="fig-title"><b>Table 6</b> · Structures on real quotes at the bid, 2015–2026: always selling against the switch</div>
@@ -260,12 +262,12 @@ flowchart LR
 <p>October and November 2026 were the worst months in the real-quote sample: Friday trades lost <b id="f_oct">…</b> and <b id="f_nov">…</b> bp on average as an AI and semiconductor selloff pushed realized vol to 30 with implied at 12–18. Rates, credit, the dollar and oil barely moved together, so the switch stayed on. Inverse-variance sizing made it worse: implied vol was near its lows, so the rule sold close to 2x.</p>
 <div class="fig-title"><b>Figure 8</b> · Average P&amp;L per Friday trade by entry month, 2026 (real quotes, bp)</div>
 <div class="chart sm"><canvas id="r_2026"></canvas></div>
-<p>Driessen, Maenhout and Vilkov (2009) find that the index variance premium is mostly a price for correlation risk. Splitting the simulated history by realized macro co-movement and by how expensive correlation is (CBOE COR1M) gives the cleanest pattern in the study:</p>
+<p>Driessen, Maenhout and Vilkov (2009) find that the index variance premium is mostly a price for correlation risk. Splitting the simulated history by realized macro co-movement and by how expensive correlation is (CBOE COR1M) gives a clear pattern:</p>
 <div class="fig-title"><b>Table 8</b> · Average P&amp;L per trade (bp), 2006–2026, by realized co-movement and implied correlation</div>
 <table id="t_2x2"></table>
 <p>Sell when correlation is expensive but markets are not actually moving together; stand aside when it is being realized. That would have skipped the two worst October entries. It was found after looking at the data, so it is tracked live as a shadow rule (Figure 1) and adopted only if it keeps beating the thesis rule.</p>
 
-<h3>Finding 10 · In a spike, be the buyer</h3>
+<h3>Finding 10 · After a VIX spike, buying beats selling</h3>
 <p>Market makers do well in volatile markets because they are paid for liquidity and do not sit short gamma into a crash. A seller who keeps selling into a spike pays them. Two ways to stop that were tested on real quotes:</p>
 <ul>
 <li><b>Buying tail protection hurt.</b> Adding long 90% puts (bought at the ask) cost <b id="s_put">…</b> bp per trade and cut the Sharpe to <b id="s_putsh">…</b>: hedging with the most overpriced options on the surface (Finding 2) pays away the edge.</li>
@@ -280,12 +282,12 @@ flowchart LR
 <p class="source" id="s_src">Source: LSEG; FRED; author calculations.</p>
 <p>It was found after the main protocol, so it counts as one more trial. It is adopted because it is consistent everywhere it can be checked (design years, test years, both halves of the real-quote sample), follows a published mechanism, and is one line of logic rather than a fitted model.</p>
 
-<h3>Finding 11 · What actually drives the P&amp;L</h3>
+<h3>Finding 11 · What drives the P&amp;L</h3>
 <p>Regressing each trade's P&amp;L on the S&amp;P's return over the same weeks, with separate slopes for up and down markets, splits it into a premium and a market exposure that needs no hedging model:</p>
 <div class="fig-title"><b>Table 10</b> · P&amp;L per trade (bp) = alpha + up-slope × return + extra down-slope × min(return, 0)</div>
 <div style="overflow-x:auto"><table id="t_alpha"></table></div>
 <p class="source">Real quotes 2015–2026; Newey–West t-stats. Slopes in bp of notional per unit of S&amp;P return over the trade.</p>
-<p><b>The trade sells downside protection.</b> With the market flat or up it earns about 40 bp a trade (t = 5.6), and its sensitivity to rising markets is near zero; in falling markets it loses about 27 bp for every 1% the index drops. The premium is real and strong; the average is thin because crashes take most of it back. Two consequences:</p>
+<p><b>The trade sells downside protection.</b> With the market flat or up it earns about 40 bp a trade (t = 5.6), and its sensitivity to rising markets is near zero; in falling markets it loses about 27 bp for every 1% the index drops. The premium is there; the average is thin because crashes take most of it back. Two consequences:</p>
 <ul>
 <li><b>It cannot be hedged away with stock.</b> A minimum-variance hedge (Hull and White, 2017), using the measured link between the S&amp;P and implied vol (1% down ≈ +1.2 vol points, R² 0.61), cuts the noise per trade by 20% and the correlation with the S&amp;P from <span id="d_c1">…</span> to <span id="d_c2">…</span>, but the Sharpe falls from <span id="d_s1">…</span> to <span id="d_s2">…</span>: a straight-line hedge of a one-sided risk just pays away the market's upward drift.</li>
 <li><b>Volatility forecasts do not help.</b> Implied vol already forecasts next month's variance better than time-series models, so a forecast premium does not predict the trade's P&amp;L (t = <span id="d_ft">…</span>):</li>
@@ -298,7 +300,7 @@ flowchart LR
 <p>With the drivers known (Finding 11), I ran a loop: state a hypothesis with a mechanism, fix the rule before looking, test it on both the 20-year simulation (design 2006–2014, test 2015–2026) and the real quotes, keep it only if it holds in every split, then let the result suggest the next hypothesis.</p>
 <div class="fig-title"><b>Table 12</b> · The loop, in order (Sharpe before → after)</div>
 <div style="overflow-x:auto"><table id="t_loop"></table></div>
-<p><b>What it found.</b> On real quotes, a short straddle sold above the 200-day average earned <b id="l_ta">…</b> bp and one sold below it lost <b id="l_tb">…</b>. Above the trend, trades sold when implied correlation was expensive earned <b id="l_ch">…</b> bp against <b id="l_cl">…</b>. Loops 3–5 show a pattern worth knowing: once the regime rules are in, further filters trade return for tail risk one for one and leave the Sharpe where it is.</p>
+<p><b>What it found.</b> On real quotes, a short straddle sold above the 200-day average earned <b id="l_ta">…</b> bp and one sold below it lost <b id="l_tb">…</b>. Above the trend, trades sold when implied correlation was expensive earned <b id="l_ch">…</b> bp against <b id="l_cl">…</b>. Loops 3–5 show that once the regime rules are in, further filters trade return for tail risk one for one and leave the Sharpe where it is.</p>
 <p><b>An unexpected result.</b> Sizing by the correlation <i>premium</i> (implied minus realized megacap correlation) did worse than sizing by the implied <i>level</i>. One hypothesis: low implied correlation means the market prices diversification that can fail at once when a few megacaps dominate the index. October 2026 fits: implied correlation sat at its 14th percentile before the AI selloff. Index-weight data would test this; for now it is a hypothesis.</p>
 <div class="fig-title"><b>Table 13</b> · v4 against v3</div>
 <div style="overflow-x:auto"><table id="t_v4"></table></div>
@@ -313,11 +315,11 @@ flowchart LR
 <div class="fig-title"><b>Table 14</b> · Each market, always selling against v4 (Sharpe, real quotes)</div>
 <div style="overflow-x:auto"><table id="t_multi"></table></div>
 <ul>
-<li><b>The rules were designed on the S&amp;P and work on QQQ</b>, where always selling loses money: the cleanest out-of-sample test in this study.</li>
+<li><b>The rules were designed on the S&amp;P and work on QQQ</b>, where always selling loses money, which is the best out-of-sample evidence here.</li>
 <li><b>Bonds and gold have no premium to sell.</b> Nothing pushes investors to overpay for Treasury or gold insurance the way they do for equity puts, so the rules have nothing to work with.</li>
 <li><b>QQQ moves with SPY</b> (correlation <span id="mu_sq">…</span>); <b>small caps are the diversifier</b> (<span id="mu_si">…</span>).</li>
 </ul>
-<div class="fig-title"><b>Table 15</b> · Portfolios (weights from each sleeve's trailing 24-month volatility, no look-ahead)</div>
+<div class="fig-title"><b>Table 15</b> · Portfolios (weights from each sleeve's trailing volatility, past months only)</div>
 <table id="t_port"></table>
 <div class="fig-title"><b>Figure 13</b> · SPY + QQQ + IWM against SPY alone, real quotes (cumulative % of notional)</div>
 <div class="chart sm"><canvas id="mu_curve"></canvas></div>
@@ -377,7 +379,7 @@ flowchart LR
 <tr><td>v1 · SPY, 2015 – Sep 2026</td><td>Weekly entries, $1M per straddle on $10M, no interest on cash. Same rule as my engine.</td><td class="n">0.88</td><td class="n">1.1%</td><td class="n">−1.7%</td><td class="n">0.01</td><td>My engine on the same rule: 0.85. 445 sells, 44 buys; $21.5k commissions; 76 early assignments.</td></tr>
 <tr><td>v2 · SPY + QQQ + IWM</td><td>Daily entries, sized near the margin limit.</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td>Stopped in June 2018 at the free plan's 10,000-order limit, and some hedges were rejected for lack of margin. Discarded.</td></tr>
 <tr class="hl"><td>v3 · SPY + QQQ + IWM, 2015–2020</td><td>Weekly entries, $25M, sized to leave margin room, commissions, T-bill interest on cash.</td><td class="n">0.93</td><td class="n">2.0%</td><td class="n">−3.6%</td><td class="n">0.02</td><td>685 sells, 69 buys, 150 weeks flat; no order rejected; margin used 22% of capital on average, 61% at peak.</td></tr>
-<tr><td>v3 · 2021–2026</td><td>Same code, second half (the free plan's order limit means one run per half).</td><td class="n" colspan="4">running</td><td></td></tr>
+<tr><td>v3 · 2021–2026</td><td>Same code, second half (the free plan's order limit means one run per half).</td><td class="n" colspan="4">not run yet</td><td></td></tr>
 </table></div>
 <p class="source">Sharpe and CAGR as QuantConnect reports them, which counts the T-bill interest. Above T-bills, v3 earned about 1.1% a year with a Sharpe of about 0.6 (author calculation from the daily equity curve).</p>
 
@@ -397,7 +399,7 @@ flowchart LR
 <li><b>Different code, data and fills gave the same Sharpe</b> as my engine (0.88 against 0.85 on the SPY rule), with commissions and early assignment that my engine leaves out.</li>
 <li><b>Margin is tighter than my estimate.</b> In v2 QuantConnect rejected some orders, mostly stock hedges, because the hedge shares need margin too. v3 is about 40% smaller and never ran short.</li>
 <li><b>Interest on the collateral is a large share of the return.</b> About 44% of v3's profit is T-bill interest. At this size the strategy itself adds about 1.1% a year; more needs leverage (Research, Finding 15).</li>
-<li><b>Early assignment is real.</b> ETF options are American-style, and short options were assigned early in selloffs. SPX index options are European-style and cannot be assigned early, so they are the natural next instrument.</li>
+<li><b>Early assignment happens.</b> ETF options are American-style, and short options were assigned early in selloffs. SPX index options are European-style and cannot be assigned early, so they are the next instrument to test.</li>
 <li><b>Some of QuantConnect's statistics do not apply here.</b> Win rate and expectancy count every hedge order and option leg as a separate trade, and the probabilistic Sharpe ratio is measured against the benchmark's Sharpe, not zero.</li>
 </ul>
 
@@ -420,7 +422,7 @@ flowchart LR
 <p>Short one option, hedge its delta, rebalance daily. To second order the delta terms cancel and each day is theta against gamma:</p>
 <div class="eq">$$d\Pi_t \;=\; \tfrac12\,\Gamma_t\,S_t^2\left(\sigma_{\text{impl}}^2 - \sigma_{\text{real},t}^2\right)dt$$</div>
 <p>The weight on each day's variance is \(\Gamma_t S_t^2\), and gamma is largest when the price is near the strike. A large move pushes the price away from the strike, so the days with the biggest realized variance get less weight than a constant-gamma formula assumes. That is why the old closed-form backtest, \(\Pi \approx \mathcal V(\sigma_i^2-\bar\sigma_r^2)/2\sigma_i\), overstated crash losses (Finding 3), and why the record is now computed from the daily hedge itself.</p>
-<h3>Why correlation is the enemy</h3>
+<h3>Why correlation matters</h3>
 <div class="eq">$$\sigma_I^2 \;=\; \sum_i\sum_j w_i w_j\,\rho_{ij}\,\sigma_i\sigma_j \;\approx\; \bar\rho\,\bar\sigma^2, \qquad \frac{\partial \sigma_I^2}{\partial \bar\rho} \;=\; \bar\sigma^2 > 0$$</div>
 <p>Selling index variance is partly selling correlation. In a normal market single-stock moves cancel; when one macro shock drives everything, \(\bar\rho\) jumps and realized index variance catches up with implied. The premium for bearing that risk shows up in implied correlation (Driessen, Maenhout and Vilkov, 2009), which is why expensive correlation pays when it is not realized (Table 8).</p>
 <h3>The switch and the size</h3>
@@ -450,8 +452,8 @@ flowchart LR
   <div class="box"><h4>The tech selloff</h4><p style="margin:0">Realized S&amp;P vol over the last month is <b id="m_rv">…</b> against a VIX of <b id="m_vix">…</b>. The October–November selloff stayed inside equities, which is the case the switch cannot see (Finding 9). Implied correlation is the candidate fix being tracked.</p></div>
   <div class="box"><h4>Switch and size now</h4><p style="margin:0">Correlation sits at the <b id="m_dep">…</b> percentile of its past year, the S&amp;P is <b id="m_tr">…</b> its 200-day average, so the next entry is <b id="m_sw">…</b>; if sold, the size would be <b id="m_size">…</b>x. Margin on a short straddle is about 20% of notional (<b id="m_margin">…</b> per SPY straddle), and the collateral earns T-bill interest.</p></div>
 </div>
-<h3>What breaks it</h3>
-<p>A broad risk-off (spreads widening, the dollar jumping, everything falling together) turns the switch off, which is the design working. The danger is a crash that starts inside equities while macro correlation stays calm, like October 2026: the switch does not react and a short straddle loses on gamma. Position size and the losing-streak test matter more than the switch there.</p>
+<h3>Main risk</h3>
+<p>A broad risk-off (spreads widening, the dollar jumping, everything falling together) turns the switch off, which is what it is built to do. The risk is a crash that starts inside equities while macro correlation stays calm, like October 2026: the switch does not react and a short straddle loses on gamma. Position size and the losing-streak test matter more than the switch there.</p>
 <div class="fig-title"><b>Table 21</b> · Catalysts</div>
 <table>
 <tr><th>Date</th><th>Event</th><th>Why it matters here</th></tr>
@@ -580,6 +582,12 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
       const pt=PF.trailing;t+=`<tr class="hl"><td>Portfolio</td><td class="n">100%</td><td class="n">${f2(pt.sharpe)}</td><td class="n">·</td><td class="n">${f2(pt.ann_ret_pct)}%</td><td class="n">${f2(pt.maxdd_pct)}%</td><td></td></tr>`;
       $('t_sleeves').innerHTML=t;
       line('c_port',PF.months,[['portfolio (v4, bucket weights)',PF.cum_pct,NAVY,2.2]],v=>(+v).toFixed(1)+'%',false);}
+    {const E=L.entries,n=E.length,k=E.filter(r=>r.taken).length,dn=E.filter(r=>r.trend==='DOWN').length,of=E.filter(r=>r.switch==='OFF').length,ac=A.cum_bp.length?A.cum_bp[A.cum_bp.length-1]:0;
+     if(n)$('live_status').innerHTML=`<b>Through the ${Q.asof} close:</b> ${n} trading days recorded, ${k} thesis trade${k===1?'':'s'}. `+(k===0?`That is the rule doing what it says, not a data problem: SPY closed below its 200-day average on ${dn} of the ${n} days and the correlation switch was off on ${of}, so there was nothing to sell, and the VIX did not set a one-month high, so there was nothing to buy. `:'')+`The control book, which sells every day, is at ${sg(ac.toFixed(1))} bp. A few days say nothing about the strategy either way.`;
+     const tw=Q.wrong_if.filter(w=>w.tripped);
+     if(tw.length){$('trip_note').textContent=` ${tw.length===1?'One is':tw.length+' are'} tripped as of ${Q.asof}; see section 2.`;
+       const sw=tw.find(w=>/Switch/.test(w.rule));
+       if(sw)$('trip_detail').innerHTML=`<b>The switch test is tripped (${sw.value}, kept vs skipped).</b> Over the last three years the trades the correlation switch skipped earned more than the ones it kept. I am leaving that on the page as is. It agrees with the research: on real quotes the switch's gain was not significant by itself (Finding 8, p = 0.08) and it missed the October–November 2026 selloff (Finding 9). In this window the full rule still beats always selling (Sharpe ${Q.trailing.thesis.sharpe} against ${Q.trailing.always.sharpe}), but that comes from the trend filter and the sizing. If the test stays tripped through the first quarter of 2027, the switch is the first rule I would take out.`;}}
     $('wtable').innerHTML+=Q.wrong_if.map(w=>`<tr><td>${w.rule}</td><td class="n">${w.value}</td><td class="n">${w.threshold}</td><td class="${w.tripped?'no':'ok'}">${w.tripped?'tripped':'holding'}</td></tr>`).join('');
     const Tr=Q.trailing,cum=Q.trailing_cum_pct;
     const c3=cum.v3||cum.shadow,T3=Tr.v3||Tr.shadow;
