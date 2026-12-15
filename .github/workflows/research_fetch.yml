@@ -1,4 +1,4 @@
-name: Research - LSEG data pull (encrypted artifact)  [branch claude/collateral-lseg: CEE 491 collateral series]
+name: "Research - LSEG data pull (encrypted artifact)"
 
 on:
   workflow_dispatch:
