@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-12-15T23:51-05:00",
+  "run_at": "2026-12-16T09:14-05:00",
   "session": "2026-12-16",
   "conid": 208813720,
   "ticker": "GOOGL",
@@ -23,19 +23,6 @@
   "decision": "Flat: sell 1 cash-secured put, strike pct:-3.2, limit at mid.",
   "validation": "all orders pass the Sanji spec check",
   "open_orders": [
-    {
-      "id": "googl-csp-2026-12-15",
-      "action": "SHT",
-      "contract": "put",
-      "strike": "pct:-3.4",
-      "for": "2026-12-15",
-      "order_type": "lmt",
-      "qty": 1,
-      "underlying": 208813720,
-      "expiry": "5DTE+",
-      "ref": "open",
-      "lmt_prc": "mid"
-    },
     {
       "id": "googl-csp-2026-12-16",
       "action": "SHT",
