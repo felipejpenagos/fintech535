@@ -1,6 +1,6 @@
 {
-  "run_at": "2026-12-24T05:11-05:00",
-  "session": "2026-12-24",
+  "run_at": "2026-12-24T12:26-05:00",
+  "session": "2026-12-28",
   "conid": 208813720,
   "ticker": "GOOGL",
   "name": "ALPHABET INC",
@@ -15,7 +15,7 @@
   "filter_mode": "all",
   "filter": "skip: IV <= RV",
   "strike": null,
-  "target_expiry": "2027-01-01",
+  "target_expiry": "2027-01-08",
   "book": {
     "shares": 0,
     "short_puts": 0,
