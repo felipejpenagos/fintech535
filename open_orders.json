@@ -1,1 +1,15 @@
-[]
+[
+  {
+    "id": "googl-csp-2026-12-28",
+    "action": "SHT",
+    "contract": "put",
+    "strike": "pct:-3.8",
+    "for": "2026-12-28",
+    "order_type": "lmt",
+    "qty": 1,
+    "underlying": 208813720,
+    "expiry": "5DTE+",
+    "ref": "open",
+    "lmt_prc": "mid"
+  }
+]
