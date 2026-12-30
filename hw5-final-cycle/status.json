@@ -1,20 +1,18 @@
 {
-  "run_at": "2026-12-29T13:17-05:00",
+  "run_at": "2026-12-30T05:37-05:00",
   "session": "2026-12-30",
   "conid": 208813720,
   "ticker": "GOOGL",
   "name": "ALPHABET INC",
   "last_close": 275.29,
   "realized_vol_20d": 0.4655,
-  "implied_vol_atm": 0.4601,
+  "implied_vol_atm": null,
   "iv_detail": {
-    "strike": 275.0,
-    "expiry": "2027-01-08",
-    "n": 5
+    "reason": "no near-the-money quotes found"
   },
   "filter_mode": "all",
-  "filter": "skip: IV <= RV",
-  "strike": null,
+  "filter": "no IV: plain wheel",
+  "strike": "pct:-3.4",
   "target_expiry": "2027-01-08",
   "book": {
     "shares": 0,
@@ -22,7 +20,21 @@
     "short_calls": 0,
     "cost_basis": null
   },
-  "decision": "Options are cheap (IV 46% <= RV 47%): sell nothing this session.",
+  "decision": "Flat: sell 1 cash-secured put, strike pct:-3.4, limit at mid.",
   "validation": "all orders pass the Sanji spec check",
-  "open_orders": []
+  "open_orders": [
+    {
+      "id": "googl-csp-2026-12-30",
+      "action": "SHT",
+      "contract": "put",
+      "strike": "pct:-3.4",
+      "for": "2026-12-30",
+      "order_type": "lmt",
+      "qty": 1,
+      "underlying": 208813720,
+      "expiry": "5DTE+",
+      "ref": "open",
+      "lmt_prc": "mid"
+    }
+  ]
 }
