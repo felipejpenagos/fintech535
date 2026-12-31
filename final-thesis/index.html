@@ -71,7 +71,7 @@ pre.mermaid{font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;font-size:16
   <p class="eyebrow">Volatility · SPY, QQQ, IWM options · delta-neutral</p>
   <h1>Regime-Filtered Variance Risk Premium</h1>
   <p class="sub">Delta-hedged straddles on SPY, QQQ and IWM, with trend, cross-asset correlation and volatility-spike filters. Backtested on real LSEG option quotes from 2015 to 2026, rebuilt on QuantConnect as a check, and tracked nightly since 8 Dec 2026.</p>
-  <p class="meta">FINTECH 535 final project · Felipe Jaramillo · Published 3 Dec 2026 · Revised 15 Dec 2026 · Live record from the 8 Dec 2026 close</p>
+  <p class="meta">FINTECH 535 final project · Felipe Jaramillo · Published 3 Dec 2026 · Revised 30 Dec 2026 · Live record from the 8 Dec 2026 close</p>
 </div>
 <nav id="nav"></nav>
 
@@ -583,7 +583,8 @@ Promise.all([get('tracker.json'),get('quotes.json'),get('research.json')]).then(
       $('t_sleeves').innerHTML=t;
       line('c_port',PF.months,[['portfolio (v4, bucket weights)',PF.cum_pct,NAVY,2.2]],v=>(+v).toFixed(1)+'%',false);}
     {const E=L.entries,n=E.length,k=E.filter(r=>r.taken).length,dn=E.filter(r=>r.trend==='DOWN').length,of=E.filter(r=>r.switch==='OFF').length,ac=A.cum_bp.length?A.cum_bp[A.cum_bp.length-1]:0;
-     if(n)$('live_status').innerHTML=`<b>Through the ${Q.asof} close:</b> ${n} trading days recorded, ${k} thesis trade${k===1?'':'s'}. `+(k===0?`That is the rule doing what it says, not a data problem: SPY closed below its 200-day average on ${dn} of the ${n} days and the correlation switch was off on ${of}, so there was nothing to sell, and the VIX did not set a one-month high, so there was nothing to buy. `:'')+`The control book, which sells every day, is at ${sg(ac.toFixed(1))} bp. A few days say nothing about the strategy either way.`;
+     const paused=Q.feed&&Q.feed.ok===false?`<b>Record paused.</b> The last update is the ${Q.asof} close: since then the LSEG account logs in but returns no price history (last checked ${Q.feed.checked}). Nothing below has been changed or estimated; the record picks up again when the data comes back. `:'';
+     if(n)$('live_status').innerHTML=paused+`<b>Through the ${Q.asof} close:</b> ${n} trading days recorded, ${k} thesis trade${k===1?'':'s'}. `+(k===0?`That is the rule doing what it says, not a data problem: SPY closed below its 200-day average on ${dn} of the ${n} days and the correlation switch was off on ${of}, so there was nothing to sell, and the VIX did not set a one-month high, so there was nothing to buy. `:'')+`The control book, which sells every day, is at ${sg(ac.toFixed(1))} bp. A few days say nothing about the strategy either way.`;
      const tw=Q.wrong_if.filter(w=>w.tripped);
      if(tw.length){$('trip_note').textContent=` ${tw.length===1?'One is':tw.length+' are'} tripped as of ${Q.asof}; see section 2.`;
        const sw=tw.find(w=>/Switch/.test(w.rule));

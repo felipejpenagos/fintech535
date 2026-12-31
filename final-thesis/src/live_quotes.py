@@ -403,7 +403,16 @@ def main():
     today = pd.Timestamp(dt.date.today())
     s = open_session()
     start = today - pd.Timedelta(days=int(3.4 * 365))
-    cor = bars(".COR1M", start - pd.Timedelta(days=500), today, ["TRDPRC_1"])["TRDPRC_1"]
+    cor = bars(".COR1M", start - pd.Timedelta(days=500), today, ["TRDPRC_1"])
+    if cor is None:
+        # Logged in but no data came back (e.g. the account lost its historical-pricing permission).
+        # Keep the record as it is, flag it for the page, and end cleanly instead of crashing.
+        q = json.loads(OUT.read_text())
+        q["feed"] = dict(ok=False, checked=str(today.date()), errors={k: v for k, v in ERRORS.items() if k != "_samples"})
+        OUT.write_text(json.dumps(q, separators=(",", ":")))
+        print(f"::warning title=LSEG returned no data::Record left at {q.get('asof')}. Errors: {q['feed']['errors']}")
+        return
+    cor = cor["TRDPRC_1"]
     cor_pct = cor.rolling(252, min_periods=120).apply(pct_rank, raw=True).shift(1)
     vix = bars(".VIX", start - pd.Timedelta(days=60), today, ["TRDPRC_1"])["TRDPRC_1"]
     tracker = json.loads(TRACKER.read_text())
